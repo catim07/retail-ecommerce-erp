@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-check:
+    name: Backend Syntax & Config Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Validate backend JavaScript syntax
+        working-directory: backend
+        run: |
+          find . -maxdepth 3 -name "*.js" -not -path "./node_modules/*" -print0 | xargs -0 -n1 node --check
+
+  frontend-build:
+    name: Frontend Typecheck & Production Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: fontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: fontend
+        run: npm ci
+      - name: TypeScript typecheck & Vite build
+        working-directory: fontend
+        run: npm run build

@@ -5,13 +5,14 @@
 .env.production
 .env.*
 backend/.env
-backend/.env.development
-backend/.env.production
 backend/.env.*
 fontend/.env
-fontend/.env.development
-fontend/.env.production
 fontend/.env.*
+
+# Keep example templates tracked
+!.env.example
+!backend/.env.example
+!fontend/.env.example
 
 # Logs
 *.log
@@ -19,7 +20,7 @@ logs/
 backend/logs/
 fontend/logs/
 
-# Dependency directories
+# Dependencies
 node_modules/
 backend/node_modules/
 fontend/node_modules/
@@ -30,17 +31,12 @@ build/
 fontend/dist/
 backend/dist/
 
-# System / Editor files
+# Local uploads & editor/agent artifacts
+uploads/
+.gemini/
+brain/
+artifacts/
+*.resolved
 .DS_Store
 .vscode/
 .idea/
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-
-# Keep templates/examples tracked
-!.env.example
-!backend/.env.example
-!fontend/.env.example
