@@ -47,7 +47,7 @@ const Header: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  const headerText = settings?.header_logo_text || settings?.brand_name || "LOTTE Mart";
+  const headerText = settings?.header_logo_text || settings?.brand_name || "Retail ERP";
   const [brandFirst, brandSecond] = headerText.split(" ");
   const brandLogoUrl = settings?.brand_logo_url || '';
 
@@ -172,10 +172,10 @@ const Header: React.FC = () => {
                 className="bg-white rounded-lg px-2 sm:px-2.5 py-1 flex items-center gap-1 shadow-sm"
               >
                 <span className="text-red-700 font-black text-lg sm:text-2xl tracking-tighter leading-none">
-                  {brandFirst || "LOTTE"}
+                  {brandFirst || "Retail"}
                 </span>
                 <span className="text-red-700 font-bold text-xs sm:text-sm border-l-2 border-red-700 pl-1.5 sm:pl-2 leading-none">
-                  {brandSecond || "Mart"}
+                  {brandSecond || "ERP"}
                 </span>
               </div>
               <span className="text-white/70 text-[10px] sm:text-xs ml-1 hidden sm:inline">{t("common.vietnam")}</span>

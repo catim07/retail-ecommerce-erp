@@ -9,12 +9,12 @@ const options = {
   definition: {
     openapi: '3.0.0',
     info: {
-      title: 'Lotte Mart API',
+      title: 'Retail ERP API',
       version: '1.0.0',
       description: `
 ## Enterprise Ecommerce API
 
-Full-featured REST API for the Lotte Mart ecommerce platform.
+Full-featured REST API for the Retail ERP ecommerce platform.
 
 ### Features
 - **Authentication** — JWT + refresh token rotation + reuse detection
@@ -34,7 +34,7 @@ Authorization: Bearer <your-jwt-token>
 \`\`\`
       `,
       contact: {
-        name: 'Lotte Mart Dev Team',
+        name: 'Retail ERP Dev Team',
       },
     },
     servers: [

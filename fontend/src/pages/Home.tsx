@@ -41,7 +41,7 @@ const LOCAL_DICT: Record<string, Record<string, string>> = {
     systemWide: "Toàn hệ thống",
     atYourBranch: "Tại chi nhánh của bạn",
     noFlashDeals: "Không có khuyến mãi giờ vàng tại chi nhánh này hôm nay",
-    switchBranchTip: "Hãy thử chuyển đổi sang chi nhánh khác hoặc xem khuyến mãi toàn hệ thống để không bỏ lỡ các ưu đãi cực khủng từ Lotte Mart.",
+    switchBranchTip: "Hãy thử chuyển đổi sang chi nhánh khác hoặc xem khuyến mãi toàn hệ thống để không bỏ lỡ các ưu đãi cực khủng từ Retail ERP.",
     copyError: "Lỗi sao chép mã. Vui lòng thử lại.",
     minOrderLabel: "Đơn tối thiểu:",
     codeLabel: "Mã:"
@@ -811,7 +811,7 @@ const Home: React.FC = () => {
               return (
                 <div key={coupon.code} className="coupon-card bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 shadow-sm hover:shadow-md transition-shadow relative">
                   <div className="flex flex-col gap-1 flex-1 min-w-0">
-                    <span className="text-[10px] font-black uppercase text-primary tracking-wider">Lotte Mart</span>
+                    <span className="text-[10px] font-black uppercase text-primary tracking-wider">Retail ERP</span>
                     <h4 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">{lang === 'en' ? coupon.valueEn : lang === 'ja' ? coupon.valueJa : coupon.value}</h4>
                     <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1 line-clamp-1">{desc}</p>
                     <p className="text-[10px] text-slate-400 mt-2 font-medium">

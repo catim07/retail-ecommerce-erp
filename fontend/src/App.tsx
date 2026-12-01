@@ -139,7 +139,7 @@ function App() {
       dataService.getAdminSettings().then(settings => {
         if (settings) {
           // Browser tab title — prefer dedicated system_name, fallback to brand_name
-          const tabTitle = settings.system_name || settings.brand_name || "LOTTE Mart";
+          const tabTitle = settings.system_name || settings.brand_name || "Retail ERP";
           if (tabTitle) document.title = tabTitle;
 
           // Dynamic favicon — prefer dedicated favicon_url, fallback to brand_logo_url
@@ -252,7 +252,7 @@ function App() {
       <div className="h-screen w-full flex flex-col items-center justify-center bg-slate-50 text-center p-8">
         <span className="material-symbols-outlined text-6xl text-orange-500 mb-4 animate-bounce">construction</span>
         <h1 className="text-3xl font-black text-slate-800 mb-2">Hệ thống đang bảo trì</h1>
-        <p className="text-slate-500 max-w-md">Lotte Mart đang được nâng cấp để mang lại trải nghiệm tốt hơn. Vui lòng quay lại sau ít phút, xin lỗi vì sự bất tiện này!</p>
+        <p className="text-slate-500 max-w-md">Retail ERP đang được nâng cấp để mang lại trải nghiệm tốt hơn. Vui lòng quay lại sau ít phút, xin lỗi vì sự bất tiện này!</p>
       </div>
     );
   }

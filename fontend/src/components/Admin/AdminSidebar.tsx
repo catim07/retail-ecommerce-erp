@@ -88,7 +88,7 @@ const AdminSidebar: React.FC = () => {
         )}
         <div className="min-w-0">
           <h1 className="text-md font-black text-white tracking-tight uppercase truncate">
-            {settings?.brand_name || 'Lotte Mart'}
+            {settings?.brand_name || 'Retail ERP'}
           </h1>
           <p className="text-[9px] text-slate-500 font-bold tracking-widest uppercase mt-0.5 truncate">
             {settings?.system_name || 'Master Admin Portal'}

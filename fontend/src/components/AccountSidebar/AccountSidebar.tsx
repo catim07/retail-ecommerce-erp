@@ -128,7 +128,7 @@ const AccountSidebar: React.FC<AccountSidebarProps> = ({
           <div className="bg-primary rounded-xl p-2 shrink-0">
             <span className="material-symbols-outlined text-white">shopping_cart</span>
           </div>
-          {!isShrunk && <h2 className="text-xl font-bold text-primary italic">LOTTE Mart</h2>}
+          {!isShrunk && <h2 className="text-xl font-bold text-primary italic">Retail ERP</h2>}
         </div>
 
         {!isShrunk ? (

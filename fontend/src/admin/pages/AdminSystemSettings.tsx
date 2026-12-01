@@ -308,7 +308,7 @@ const AdminSystemSettings: React.FC = () => {
                                 ) : (
                                   <span className="material-symbols-outlined text-slate-300 text-[14px] flex-shrink-0">language</span>
                                 )}
-                                <span className="text-[9px] text-slate-500 font-medium truncate">LOTTE Mart</span>
+                                <span className="text-[9px] text-slate-500 font-medium truncate">Retail ERP</span>
                               </div>
                             </div>
                             {/* Page area */}
@@ -382,19 +382,19 @@ const AdminSystemSettings: React.FC = () => {
                   <div className="grid grid-cols-2 gap-6">
                     <div className="col-span-2 md:col-span-1 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.systemName')}</label>
-                      <input className={inputCls} type="text" placeholder="VD: Lotte Mart Online" value={settings.system_name || ''} onChange={e => handleSettingChange('system_name', e.target.value)} />
+                      <input className={inputCls} type="text" placeholder="VD: Retail ERP Online" value={settings.system_name || ''} onChange={e => handleSettingChange('system_name', e.target.value)} />
                     </div>
                     <div className="col-span-2 md:col-span-1 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.brandName')}</label>
-                      <input className={inputCls} placeholder="VD: LOTTE Mart" value={settings.brand_name || ''} onChange={e => handleSettingChange('brand_name', e.target.value)} />
+                      <input className={inputCls} placeholder="VD: Retail ERP" value={settings.brand_name || ''} onChange={e => handleSettingChange('brand_name', e.target.value)} />
                     </div>
                     <div className="col-span-2 md:col-span-1 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.headerLogoText')}</label>
-                      <input className={inputCls} placeholder="VD: LOTTE Mart" value={settings.header_logo_text || ''} onChange={e => handleSettingChange('header_logo_text', e.target.value)} />
+                      <input className={inputCls} placeholder="VD: Retail ERP" value={settings.header_logo_text || ''} onChange={e => handleSettingChange('header_logo_text', e.target.value)} />
                     </div>
                     <div className="col-span-2 md:col-span-1 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.supportEmail')}</label>
-                      <input className={inputCls} type="email" placeholder="VD: support@lottemart.vn" value={settings.support_email || ''} onChange={e => handleSettingChange('support_email', e.target.value)} />
+                      <input className={inputCls} type="email" placeholder="VD: support@retail-erp.local" value={settings.support_email || ''} onChange={e => handleSettingChange('support_email', e.target.value)} />
                     </div>
                     <div className="col-span-2 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.hotline')}</label>
@@ -460,7 +460,7 @@ const AdminSystemSettings: React.FC = () => {
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400 block"></span>
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 block"></span>
                   </div>
-                  <span className="text-white/80 text-xs font-bold tracking-wide">Lotte Mart Core</span>
+                  <span className="text-white/80 text-xs font-bold tracking-wide">Retail ERP Core</span>
                 </div>
                 <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full tracking-wide flex items-center gap-1 ${
                   health?.status === 'OK' ? 'text-emerald-400 bg-emerald-500/15' : 'text-rose-400 bg-rose-500/15'
@@ -573,7 +573,7 @@ const AdminSystemSettings: React.FC = () => {
                     {modalType === 'enable' ? 'Xác nhận kích hoạt Chế độ Bảo trì' : 'Xác nhận tắt Chế độ Bảo trì'}
                   </h3>
                   <p className="text-xs text-slate-400 mt-1 uppercase font-bold tracking-wider">
-                    {modalType === 'enable' ? 'Lotte Mart Safety Alert' : 'System Restore Operation'}
+                    {modalType === 'enable' ? 'Retail ERP Safety Alert' : 'System Restore Operation'}
                   </p>
                 </div>
               </div>

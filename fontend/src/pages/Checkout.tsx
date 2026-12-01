@@ -490,7 +490,7 @@ const Checkout: React.FC = () => {
             {t('common.maintenanceTitle') || 'Hệ Thống Đang Bảo Trì'}
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mb-8 leading-relaxed text-sm">
-            {t('common.maintenanceMessage') || 'Để đảm bảo trải nghiệm tốt nhất và nâng cấp hệ thống, Lotte Mart Storefront hiện đang tạm dừng nhận đơn hàng. Chúng tôi sẽ trở lại trong thời gian sớm nhất.'}
+            {t('common.maintenanceMessage') || 'Để đảm bảo trải nghiệm tốt nhất và nâng cấp hệ thống, Retail ERP Storefront hiện đang tạm dừng nhận đơn hàng. Chúng tôi sẽ trở lại trong thời gian sớm nhất.'}
           </p>
           <button onClick={() => navigate('/home')} className="bg-primary text-white px-8 py-3 rounded-xl font-bold hover:opacity-90 transition-opacity">
             {t('common.backToHome') || 'Về Trang Chủ'}
@@ -853,7 +853,7 @@ const Checkout: React.FC = () => {
                   <p className="text-xs text-slate-500 mt-1">{t('support.checkoutHelpDesc')}</p>
                   <div className="text-xs text-slate-600 mt-2">
                     <div>📞 {settings?.support_phone || '1800 599 907'}</div>
-                    <div>✉️ {settings?.support_email || 'cskh@lottemart.vn'}</div>
+                    <div>✉️ {settings?.support_email || 'cskh@retail-erp.local'}</div>
                   </div>
                   <Link to="/account/support" className="inline-flex items-center gap-1 text-xs font-bold text-primary mt-3">
                     {t('support.checkoutHelpCta')}

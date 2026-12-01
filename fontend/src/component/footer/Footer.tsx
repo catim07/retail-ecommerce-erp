@@ -12,9 +12,9 @@ function Footer() {
   }, []);
 
   const phone = settings?.support_phone || "1800 599 907";
-  const email = settings?.support_email || "cskh@lottemart.vn";
-  const brand = settings?.brand_name || "LOTTE Mart";
-  const headerText = settings?.header_logo_text || settings?.brand_name || "LOTTE Mart";
+  const email = settings?.support_email || "support@retail-erp.local";
+  const brand = settings?.brand_name || "Retail ERP";
+  const headerText = settings?.header_logo_text || settings?.brand_name || "Retail ERP";
   const [brandFirst, brandSecond] = headerText.split(" ");
   const brandLogoUrl = settings?.brand_logo_url || '';
 
@@ -50,8 +50,8 @@ function Footer() {
                   boxShadow: "0 2px 4px rgba(0,0,0,0.05)",
                 }}
               >
-                <span style={{ color: "#C1121F", fontWeight: 900, fontSize: 22, letterSpacing: -1 }}>{brandFirst || "LOTTE"}</span>
-                <span style={{ color: "#C1121F", fontWeight: 700, fontSize: 14, borderLeft: "2px solid #C1121F", paddingLeft: 6 }}>{brandSecond || "Mart"}</span>
+                <span style={{ color: "#C1121F", fontWeight: 900, fontSize: 22, letterSpacing: -1 }}>{brandFirst || "Retail"}</span>
+                <span style={{ color: "#C1121F", fontWeight: 700, fontSize: 14, borderLeft: "2px solid #C1121F", paddingLeft: 6 }}>{brandSecond || "ERP"}</span>
               </div>
             </div>
             <p style={{ fontSize: 13, lineHeight: 1.8, color: "#999", marginBottom: 20 }}>

@@ -756,7 +756,7 @@ const Payment: React.FC = () => {
             {t('common.maintenanceTitle') || 'Hệ Thống Đang Bảo Trì'}
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mb-8 leading-relaxed text-sm">
-            {t('common.maintenanceMessage') || 'Để đảm bảo trải nghiệm tốt nhất và nâng cấp hệ thống, Lotte Mart Storefront hiện đang tạm dừng nhận đơn hàng. Chúng tôi sẽ trở lại trong thời gian sớm nhất.'}
+            {t('common.maintenanceMessage') || 'Để đảm bảo trải nghiệm tốt nhất và nâng cấp hệ thống, Retail ERP Storefront hiện đang tạm dừng nhận đơn hàng. Chúng tôi sẽ trở lại trong thời gian sớm nhất.'}
           </p>
           <button onClick={() => navigate('/home')} className="bg-primary text-white px-8 py-3 rounded-xl font-bold hover:opacity-90 transition-opacity">
             {t('common.backToHome') || 'Về Trang Chủ'}
@@ -846,7 +846,7 @@ const Payment: React.FC = () => {
                 <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-slate-700/10 rounded-full blur-2xl"></div>
                 <div className="flex justify-between items-start">
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Lotte Mart Enterprise</p>
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Retail ERP Enterprise</p>
                     <h4 className="text-lg font-black italic tracking-tighter mt-1">VISA CARD</h4>
                   </div>
                   <span className="material-symbols-outlined text-3xl opacity-75">contactless</span>
@@ -857,7 +857,7 @@ const Payment: React.FC = () => {
                 <div className="flex justify-between items-end">
                   <div>
                     <p className="text-[8px] text-slate-400 font-bold uppercase tracking-wider">Chủ thẻ</p>
-                    <p className="text-xs font-bold font-mono tracking-wide">{pendingPayment.transaction?.metadata?.holder_name || 'LOTTE MEMBER'}</p>
+                    <p className="text-xs font-bold font-mono tracking-wide">{pendingPayment.transaction?.metadata?.holder_name || 'Retail Member'}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-[8px] text-slate-400 font-bold uppercase tracking-wider">Số tiền</p>
@@ -949,7 +949,7 @@ const Payment: React.FC = () => {
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-700">
                     <span className="text-slate-500 text-sm">{t('payment.accountHolder')}</span>
-                    <span className="font-bold text-sm">{qrData?.accountName || 'CONG TY TNHH LOTTE MART VN'}</span>
+                    <span className="font-bold text-sm">{qrData?.accountName || 'CONG TY TNHH Retail ERP VN'}</span>
                   </div>
                   
                   <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-700">
@@ -1182,7 +1182,7 @@ const Payment: React.FC = () => {
                     </div>
                     <div className="flex flex-col">
                       <p className="text-slate-900 dark:text-slate-100 text-sm font-bold tracking-widest">{method?.type === 'wallet' ? (method?.phone || '0000000000').replace(/(\d{4})\d{3}(\d{3})/, "$1***$2") : `•••• •••• •••• ${method?.last4 || '0000'}`}</p>
-                      {method?.type === 'card' && <p className="text-slate-500 text-[10px] uppercase font-bold mt-0.5">{method?.holder_name || 'LOTTE MEMBER'}</p>}
+                      {method?.type === 'card' && <p className="text-slate-500 text-[10px] uppercase font-bold mt-0.5">{method?.holder_name || 'Retail Member'}</p>}
                       {!available && <p className="text-red-500 text-xs font-bold mt-1">{reason}</p>}
                     </div>
                   </div>

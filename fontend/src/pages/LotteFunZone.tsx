@@ -184,7 +184,7 @@ const LotteFunZone: React.FC = () => {
       currentLang === 'vi' ? 'Voucher 50K FreeShip' : currentLang === 'ja' ? '50K 送料無料バウチャー' : '50K Free Shipping Voucher',
       currentLang === 'vi' ? '1,000 Lotte Points' : currentLang === 'ja' ? '1,000 ロッテポイント' : '1,000 Lotte Points',
       currentLang === 'vi' ? 'Mã Giảm Giá 10%' : currentLang === 'ja' ? '10% 割引コード' : '10% Discount Code',
-      currentLang === 'vi' ? 'Quà Tặng Lotte Mart' : currentLang === 'ja' ? 'ロッテマートギフト' : 'Lotte Mart Gift Item',
+      currentLang === 'vi' ? 'Quà Tặng Retail ERP' : currentLang === 'ja' ? 'ロッテマートギフト' : 'Retail ERP Gift Item',
       currentLang === 'vi' ? '500 Lotte Points' : currentLang === 'ja' ? '500 ロッテポイント' : '500 Lotte Points',
     ];
 
@@ -309,10 +309,10 @@ const LotteFunZone: React.FC = () => {
           </h1>
           <p className="text-slate-400 text-sm md:text-md mt-2 max-w-lg mx-auto">
             {currentLang === 'vi' 
-              ? 'Tích lũy điểm thưởng, săn voucher khủng & nhận quà tặng độc quyền mỗi ngày cùng Lotte Mart!' 
+              ? 'Tích lũy điểm thưởng, săn voucher khủng & nhận quà tặng độc quyền mỗi ngày cùng Retail ERP!' 
               : currentLang === 'ja'
               ? '毎日ロッテマートと一緒に、ロッテポイントを貯めたり、お得なバウチャーや限定ギフトをゲットしよう！'
-              : 'Earn loyalty points, claim mega vouchers & win exclusive gifts daily with Lotte Mart!'}
+              : 'Earn loyalty points, claim mega vouchers & win exclusive gifts daily with Retail ERP!'}
           </p>
         </div>
 
@@ -443,7 +443,7 @@ const LotteFunZone: React.FC = () => {
                       )}
                     </div>
                     <div className="text-[10px] text-slate-500 mt-6">
-                      Nếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ Bộ phận hỗ trợ khách hàng Lotte Mart.
+                      Nếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ Bộ phận hỗ trợ khách hàng Retail ERP.
                     </div>
                   </div>
                 ) : !spinCampaign ? (
@@ -621,7 +621,7 @@ const LotteFunZone: React.FC = () => {
                       )}
                     </div>
                     <div className="text-[10px] text-slate-500 mt-6">
-                      Nếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ Bộ phận hỗ trợ khách hàng Lotte Mart.
+                      Nếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ Bộ phận hỗ trợ khách hàng Retail ERP.
                     </div>
                   </div>
                 ) : !checkinCampaign ? (
@@ -761,7 +761,7 @@ const LotteFunZone: React.FC = () => {
                 {t('gamification.terms', 'Thể lệ chương trình')}
               </h3>
               <ul className="space-y-2.5 text-xs text-slate-400 list-disc pl-4 leading-relaxed">
-                <li>{t('gamification.termsDetail1', 'Chương trình dành riêng cho thành viên có ví điểm Lotte Mart.')}</li>
+                <li>{t('gamification.termsDetail1', 'Chương trình dành riêng cho thành viên có ví điểm Retail ERP.')}</li>
                 <li>{t('gamification.termsDetail2', 'Mỗi tài khoản được nhận 1 lượt quay miễn phí mỗi ngày.')}</li>
                 <li>{t('gamification.termsDetail3', 'Quà tặng voucher/mã giảm giá có thời hạn sử dụng được ghi rõ trong chi tiết voucher.')}</li>
                 <li>{t('gamification.termsDetail4', 'Hành vi gian lận hoặc spam sẽ bị vô hiệu hóa tài khoản và thu hồi phần quà.')}</li>

@@ -373,14 +373,14 @@ const Login: React.FC = () => {
             <div className="p-3 bg-primary rounded-xl text-white">
               <span className="material-symbols-outlined text-3xl">shopping_cart</span>
             </div>
-            <h1 className="text-3xl font-extrabold tracking-tight">Lotte Mart</h1>
+            <h1 className="text-3xl font-extrabold tracking-tight">Retail ERP</h1>
           </div>
           <h2 className="text-5xl font-black leading-tight mb-6">
             Trải nghiệm mua sắm <br />
             <span className="text-primary">{t('auth.convenientAtHome')}</span>
           </h2>
           <p className="text-lg text-slate-700 dark:text-slate-300 max-w-md leading-relaxed">
-            Hàng ngàn sản phẩm tươi ngon, chất lượng từ Lotte Mart đang chờ đón bạn. Đăng nhập ngay để nhận ưu đãi độc quyền.
+            Hàng ngàn sản phẩm tươi ngon, chất lượng từ Retail ERP đang chờ đón bạn. Đăng nhập ngay để nhận ưu đãi độc quyền.
           </p>
           <div className="mt-12 flex gap-4">
             <div className="flex -space-x-3">
@@ -419,7 +419,7 @@ const Login: React.FC = () => {
             <div className="size-10 bg-primary rounded-lg flex items-center justify-center text-white">
               <span className="material-symbols-outlined">shopping_bag</span>
             </div>
-            <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Lotte Mart</span>
+            <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Retail ERP</span>
           </div>
 
           <div className="mb-10 text-center">

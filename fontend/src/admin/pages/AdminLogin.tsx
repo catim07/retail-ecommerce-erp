@@ -104,7 +104,7 @@ const AdminLogin: React.FC = () => {
         {/* Logo & Branding */}
         <div className="text-center mb-10">
           <div className="inline-flex items-center justify-center mb-4">
-            <span className="text-primary font-black text-4xl tracking-tighter uppercase">Lotte Mart</span>
+            <span className="text-primary font-black text-4xl tracking-tighter uppercase">Retail ERP</span>
           </div>
           <h1 className="text-on-surface font-headline text-2xl font-bold tracking-tight mb-2">
             {tLocal('title')}
@@ -136,7 +136,7 @@ const AdminLogin: React.FC = () => {
                   className={`w-full bg-surface-container-low border rounded-xl py-3.5 pl-11 pr-4 text-on-surface text-sm focus:ring-2 focus:ring-primary/20 transition-all outline-none placeholder:text-secondary/50 ${
                     emailError ? 'border-red-500' : 'border-transparent'
                   }`}
-                  placeholder="admin@lottemart.vn"
+                  placeholder="admin@retail-erp.local"
                   type="text"
                   value={email}
                   onChange={(e) => {
@@ -234,7 +234,7 @@ const AdminLogin: React.FC = () => {
             />
           </div>
           <p className="text-[10px] text-secondary/60 font-medium tracking-widest uppercase">
-            © 2024 Lotte Mart Vietnam • Internal Security Protocol v4.2
+            © 2026 Retail ERP • Internal Security Protocol v4.2
           </p>
         </footer>
       </main>
