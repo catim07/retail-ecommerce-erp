@@ -65,6 +65,9 @@ interface GoogleSignInOptions {
   width?: number;
 }
 
+let initializedClientId: string | null = null;
+let activeCredentialCallback: ((response: any) => void) | null = null;
+
 export const setupGoogleSignIn = async (options: GoogleSignInOptions): Promise<void> => {
   const clientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID || '').trim();
   if (!clientId) {
@@ -80,17 +83,24 @@ export const setupGoogleSignIn = async (options: GoogleSignInOptions): Promise<v
       return;
     }
 
-    window.google.accounts.id.initialize({
-      client_id: clientId,
-      auto_select: false,
-      callback: (response: any) => {
-        if (response?.credential) {
-          options.onSuccess(response.credential);
-        } else {
-          options.onError('Google trả về credential không hợp lệ.');
-        }
-      },
-    });
+    activeCredentialCallback = (response: any) => {
+      if (response?.credential) {
+        options.onSuccess(response.credential);
+      } else {
+        options.onError('Google trả về credential không hợp lệ.');
+      }
+    };
+
+    if (initializedClientId !== clientId) {
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        auto_select: false,
+        callback: (response: any) => {
+          activeCredentialCallback?.(response);
+        },
+      });
+      initializedClientId = clientId;
+    }
 
     const container = document.getElementById(options.containerId);
     if (!container) {
