@@ -1604,7 +1604,9 @@ export const updateStatus = async (req, res) => {
           order.cod_collected_at = now;
 
           if (!order.is_points_awarded) {
-            const pointsToAward = Math.max(0, Math.floor(Number(order.total_amount || 0) / 10000));
+            const basePoints = Math.max(0, Math.floor(Number(order.total_amount || 0) / 10000));
+            const multiplier = Math.max(1, Number(order.points_multiplier || 1));
+            const pointsToAward = Math.max(0, Math.floor(basePoints * multiplier));
             order.points_earned = pointsToAward;
             order.is_points_awarded = true;
             if (pointsToAward > 0) {
@@ -1613,6 +1615,13 @@ export const updateStatus = async (req, res) => {
                 { $inc: { lotte_points: pointsToAward } },
                 { new: true, session }
               );
+              if (updatedUser) {
+                const pts = Number(updatedUser.lotte_points || 0);
+                const nextTier = pts >= 15000 ? 'Kim Cương' : pts >= 5000 ? 'Vàng' : pts >= 1500 ? 'Bạc' : 'Đồng';
+                if (updatedUser.membership_level !== nextTier) {
+                  await User.updateOne({ _id: updatedUser._id }, { $set: { membership_level: nextTier } }, { session });
+                }
+              }
               await LoyaltyTransaction.create([{
                 user_id: order.user_id,
                 type: 'earn',
