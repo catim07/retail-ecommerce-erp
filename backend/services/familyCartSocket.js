@@ -1,11 +1,7 @@
 import FamilyCart from '../models/FamilyCart.js';
 import User from '../models/User.js';
 import mongoose from 'mongoose';
-
-const ROOM_CODE_REGEX = /^[A-Za-z0-9_-]{3,32}$/;
-const isValidRoomCode = (roomCode) =>
-  typeof roomCode === 'string' && ROOM_CODE_REGEX.test(roomCode) && !/^user_/i.test(roomCode);
-const toSocketRoom = (roomCode) => `family_cart:${roomCode}`;
+import { isValidRoomCode, toSocketRoom } from '../utils/familyRoomValidation.js';
 
 const parseValidQuantity = (val) => {
   const n = Number(val);
