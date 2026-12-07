@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import httpClient from '../../api/httpClient';
 import { toast } from '../../components/Toast/toastEvent';
 import UserAvatar from '../../components/UserAvatar/UserAvatar';
+import { resolveImageUrl, fallbackProductImage } from '../../utils/imageUrl';
 import {
   PageHeader,
   SearchBar,
@@ -383,11 +384,22 @@ const AdminReturnRequests: React.FC = () => {
               {Array.isArray(detailRequest.evidence_images) && detailRequest.evidence_images.length > 0 && (
                 <FormSection title={t('adminReturns.detailEvidence')}>
                   <div className="flex flex-wrap gap-2.5 bg-slate-50/50 p-3.5 rounded-2xl border border-slate-100">
-                    {detailRequest.evidence_images.map((url: string, idx: number) => (
-                      <a key={idx} href={url} target="_blank" rel="noreferrer" className="block relative hover:scale-105 transition">
-                        <img src={url} alt="evidence" className="w-16 h-16 object-cover rounded-xl border border-slate-200 shadow-2xs" />
-                      </a>
-                    ))}
+                    {detailRequest.evidence_images.map((url: string, idx: number) => {
+                      const resolvedUrl = resolveImageUrl(url);
+                      return (
+                        <a key={idx} href={resolvedUrl} target="_blank" rel="noreferrer" className="block relative hover:scale-105 transition">
+                          <img
+                            src={resolvedUrl}
+                            alt="evidence"
+                            className="w-16 h-16 object-cover rounded-xl border border-slate-200 shadow-2xs"
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (img.src !== fallbackProductImage) img.src = fallbackProductImage;
+                            }}
+                          />
+                        </a>
+                      );
+                    })}
                   </div>
                 </FormSection>
               )}
@@ -398,7 +410,15 @@ const AdminReturnRequests: React.FC = () => {
                   <div className="space-y-2.5">
                     {detailRequest.items.map((item: any, idx: number) => (
                       <div key={idx} className="flex gap-3 items-center bg-white border border-slate-200/80 rounded-2xl p-3 shadow-2xs hover:shadow-xs transition">
-                        <img src={item.product_image || 'https://via.placeholder.com/80'} alt={item.product_name} className="w-12 h-12 rounded-xl object-cover border border-slate-100" />
+                        <img
+                          src={resolveImageUrl(item.product_image)}
+                          alt={item.product_name}
+                          className="w-12 h-12 rounded-xl object-cover border border-slate-100"
+                          onError={(e) => {
+                            const img = e.currentTarget;
+                            if (img.src !== fallbackProductImage) img.src = fallbackProductImage;
+                          }}
+                        />
                         <div className="flex-1 min-w-0">
                           <div className="font-bold text-slate-800 text-sm truncate">{item.product_name}</div>
                           <div className="text-[11px] text-slate-500 font-bold mt-0.5">

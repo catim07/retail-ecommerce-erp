@@ -2,6 +2,8 @@ import { createSlice, createAsyncThunk, createSelector } from '@reduxjs/toolkit'
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { CartItem, Coupon } from '../types';
 import { dataService } from '../services/dataService';
+import httpClient from '../api/httpClient';
+import { endpoints } from '../api/endpoints';
 import { showBranchConflictModal } from '../components/BranchConflictModal/BranchConflictModal';
 
 // ═══════════════════════════════════════════════
@@ -32,63 +34,82 @@ export const addToCartAsync = createAsyncThunk(
     branchProduct?: any;
     clearOtherCarts?: boolean;
   }, { rejectWithValue }) => {
-    console.log('[cartSlice] addToCartAsync payload:', payload);
-    let result = await dataService.addToCart(
-      0, // userId ignored — JWT used on backend
-      payload.branch_product_id,
-      payload.quantity,
-      payload.branchId,
-      payload.price,
-      payload.unit_price || payload.price,
-      payload.product_name,
-      payload.product_image,
-      payload.clearOtherCarts
-    );
-    console.log('[cartSlice] addToCartAsync API result:', result);
+    try {
+      console.log('[cartSlice] addToCartAsync payload:', payload);
+      let result = await dataService.addToCart(
+        0, // userId ignored — JWT used on backend
+        payload.branch_product_id,
+        payload.quantity,
+        payload.branchId,
+        payload.price,
+        payload.unit_price || payload.price,
+        payload.product_name,
+        payload.product_image,
+        payload.clearOtherCarts
+      );
+      console.log('[cartSlice] addToCartAsync API result:', result);
 
-    if (!result.success) {
-      if (result.code === 'CROSS_BRANCH_CONFLICT') {
-        const confirmMessage = result.message || 'Bạn đang có sản phẩm ở giỏ hàng thuộc chi nhánh khác. Bạn có muốn xóa giỏ hàng cũ để tiếp tục không?';
-        const shouldClear = await showBranchConflictModal(confirmMessage);
-        if (shouldClear) {
-          console.log('[cartSlice] User agreed to clear other branch carts. Retrying add to cart...');
-          result = await dataService.addToCart(
-            0,
-            payload.branch_product_id,
-            payload.quantity,
-            payload.branchId,
-            payload.price,
-            payload.unit_price || payload.price,
-            payload.product_name,
-            payload.product_image,
-            true // clearOtherCarts = true
-          );
-          if (!result.success) {
-            return rejectWithValue(result.message || 'Lỗi thêm vào giỏ hàng');
+      if (!result.success) {
+        if (result.code === 'CROSS_BRANCH_CONFLICT') {
+          const confirmMessage = result.message || 'Bạn đang có sản phẩm ở giỏ hàng thuộc chi nhánh khác. Bạn có muốn xóa giỏ hàng cũ để tiếp tục không?';
+          const shouldClear = await showBranchConflictModal(confirmMessage);
+          if (shouldClear) {
+            console.log('[cartSlice] User agreed to clear other branch carts. Retrying add to cart...');
+            result = await dataService.addToCart(
+              0,
+              payload.branch_product_id,
+              payload.quantity,
+              payload.branchId,
+              payload.price,
+              payload.unit_price || payload.price,
+              payload.product_name,
+              payload.product_image,
+              true // clearOtherCarts = true
+            );
+            if (!result.success) {
+              return rejectWithValue(result.message || 'Lỗi thêm vào giỏ hàng');
+            }
+          } else {
+            return rejectWithValue('Đã hủy thao tác để giữ giỏ hàng chi nhánh cũ.');
           }
         } else {
-          return rejectWithValue('Đã hủy thao tác để giữ giỏ hàng chi nhánh cũ.');
+          return rejectWithValue(result.message || 'Lỗi thêm vào giỏ hàng');
         }
-      } else {
-        return rejectWithValue(result.message || 'Lỗi thêm vào giỏ hàng');
       }
-    }
 
-    // Return both the server cart AND the original payload for branchProduct metadata
-    return {
-      branchId: payload.branchId,
-      serverCart: result.cart, // full cart from backend: { _id, user_id, branch_id, items[] }
-      fallbackPayload: payload, // used if server cart is empty/missing
-    };
+      // Return both the server cart AND the original payload for branchProduct metadata
+      return {
+        branchId: payload.branchId,
+        serverCart: result.cart, // full cart from backend: { _id, user_id, branch_id, items[] }
+        fallbackPayload: payload, // used if server cart is empty/missing
+      };
+    } catch (err: any) {
+      return rejectWithValue(err?.response?.data?.message || err?.message || 'Lỗi thêm vào giỏ hàng');
+    }
   }
 );
 
-/** Update item quantity in cart — calls backend API */
+/** Update item quantity in cart — calls backend API and surfaces backend errors */
 export const updateCartItemAsync = createAsyncThunk(
   'cart/updateCartItemAsync',
-  async (payload: { branch_product_id: string; quantity: number; branch_id: string }) => {
-    await dataService.updateCartItem(payload.branch_product_id, payload.quantity, payload.branch_id);
-    return payload;
+  async (payload: { branch_product_id: string; quantity: number; branch_id: string }, { rejectWithValue }) => {
+    try {
+      const res = await httpClient.put(endpoints.cart.update(payload.branch_product_id), {
+        branch_id: payload.branch_id,
+        quantity: payload.quantity,
+      });
+      const body = res?.data ?? res;
+      if (body && body.success === false) {
+        return rejectWithValue(body.message || 'Không thể cập nhật số lượng sản phẩm');
+      }
+      return payload;
+    } catch (err: any) {
+      const message =
+        err?.response?.data?.message ||
+        err?.message ||
+        'Không thể cập nhật số lượng sản phẩm';
+      return rejectWithValue(message);
+    }
   }
 );
 
@@ -113,7 +134,7 @@ export const loadCart = createAsyncThunk(
 /** Re-order from a previous order — adds all order items to cart for that branch */
 export const reorderFromOrder = createAsyncThunk(
   'cart/reorderFromOrder',
-  async (payload: { orderId: string; userId: number }, { dispatch, rejectWithValue }) => {
+  async (payload: { orderId: string; userId: number | string }, { dispatch, rejectWithValue }) => {
     try {
       const result = await dataService.reorderItems(payload.orderId);
       if (!result?.success) {

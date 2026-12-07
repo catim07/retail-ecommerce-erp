@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import enterpriseService from '../services/enterpriseService';
 import { useAppSelector } from '../../store';
 import { toast } from '../../components/Toast/toastEvent';
+import { resolveImageUrl, fallbackProductImage } from '../../utils/imageUrl';
 import {
   PageHeader, SearchBar, FilterBar, StatusBadge, EmptyState,
   LoadingOverlay, PaginationControl, Modal, DetailDrawer,
@@ -219,7 +220,7 @@ const AdminInventoryBatches: React.FC = () => {
         `📊 Tồn kho hiện tại: ${stock} sản phẩm`,
         `💰 Giá bán: ${Number(price).toLocaleString('vi-VN')}đ`,
       ].join('\n'),
-      imageUrl: item.product_thumbnail || 'https://via.placeholder.com/800x400.png?text=Clearance+Sale',
+      imageUrl: item.product_thumbnail || '',
       badge_text: 'Giải phóng hàng sắp hết hạn',
       banner_url: '/promotions',
 
@@ -398,7 +399,15 @@ const AdminInventoryBatches: React.FC = () => {
                       <td className={cls.tdCell}>
                         <div className="flex items-center gap-3">
                           {row.thumbnail ? (
-                            <img src={row.thumbnail} alt="" className="w-10 h-10 rounded-lg border object-cover flex-shrink-0" />
+                            <img
+                              src={resolveImageUrl(row.thumbnail)}
+                              alt=""
+                              className="w-10 h-10 rounded-lg border object-cover flex-shrink-0"
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (img.src !== fallbackProductImage) img.src = fallbackProductImage;
+                              }}
+                            />
                           ) : (
                             <div className="w-10 h-10 rounded-lg border bg-slate-100 flex items-center justify-center flex-shrink-0">
                               <span className="material-symbols-outlined text-slate-400 text-lg">inventory_2</span>
@@ -485,7 +494,15 @@ const AdminInventoryBatches: React.FC = () => {
                           <td className={cls.tdCell}>
                             <div className="flex items-start gap-3">
                               {row.product_thumbnail ? (
-                                <img src={row.product_thumbnail} alt="" className="w-10 h-10 rounded-lg border object-cover flex-shrink-0" />
+                                <img
+                                  src={resolveImageUrl(row.product_thumbnail)}
+                                  alt=""
+                                  className="w-10 h-10 rounded-lg border object-cover flex-shrink-0"
+                                  onError={(e) => {
+                                    const img = e.currentTarget;
+                                    if (img.src !== fallbackProductImage) img.src = fallbackProductImage;
+                                  }}
+                                />
                               ) : (
                                 <div className="w-10 h-10 rounded-lg border bg-slate-100 flex items-center justify-center flex-shrink-0">
                                   <span className="material-symbols-outlined text-slate-400 text-lg">inventory_2</span>
@@ -662,7 +679,15 @@ const AdminInventoryBatches: React.FC = () => {
           <div className="space-y-6">
             {detailItem.product_thumbnail && (
               <div className="rounded-xl overflow-hidden border border-slate-200">
-                <img src={detailItem.product_thumbnail} alt="" className="w-full h-48 object-cover" />
+                <img
+                  src={resolveImageUrl(detailItem.product_thumbnail)}
+                  alt=""
+                  className="w-full h-48 object-cover"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.src !== fallbackProductImage) img.src = fallbackProductImage;
+                  }}
+                />
               </div>
             )}
 

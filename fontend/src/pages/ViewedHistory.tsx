@@ -7,6 +7,7 @@ import { toast } from '../components/Toast/toastEvent';
 import viewHistoryService, { getViewHistory } from '../services/viewHistoryService';
 import type { ViewHistoryItem } from '../types/viewHistory';
 import { getProductUrl } from '../utils/productUrl';
+import { resolveImageUrl, fallbackProductImage } from '../utils/imageUrl';
 
 const ViewedHistory: React.FC = () => {
   const { t } = useTranslation();
@@ -179,9 +180,10 @@ const ViewedHistory: React.FC = () => {
               <div key={String((item as any)._id || item.product_id || rowId)} className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-800 p-4 flex flex-col sm:flex-row gap-4 sm:items-center">
                 <Link to={getProductUrl({ id: item.product_id, name: item.product_name })} className="w-20 h-20 rounded-lg bg-slate-100 overflow-hidden shrink-0">
                   <img
-                    src={item.product_image || 'https://via.placeholder.com/300x300?text=Product'}
+                    src={resolveImageUrl(item.product_image) || fallbackProductImage}
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }}
                     alt={item.product_name || 'product'}
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain p-1 bg-white"
                   />
                 </Link>
 

@@ -4,7 +4,7 @@ import { useAppSelector } from '../store';
 import { socket } from '../services/socket';
 import { toast } from '../components/Toast/toastEvent';
 import { useBranchData } from '../hooks/useBranchData';
-import { resolveImageUrl } from '../utils/imageUrl';
+import { resolveImageUrl, fallbackProductImage } from '../utils/imageUrl';
 
 interface FamilyCartItem { 
   id: string; 
@@ -94,6 +94,12 @@ const SharedFamilyCart: React.FC = () => {
   const chatEndRef = useRef<HTMLDivElement>(null);
   const chatContainerRef = useRef<HTMLDivElement>(null);
 
+  // Clean initial-letter SVG avatar generator (replaces expiring Google Stitch URLs)
+  const buildInitialAvatar = (label: string, bg: string) => {
+    const ch = encodeURIComponent((label || 'U').trim().charAt(0).toUpperCase());
+    return `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' rx='40' fill='${encodeURIComponent(bg)}'/%3E%3Ctext x='40' y='44' text-anchor='middle' dominant-baseline='middle' font-family='system-ui,sans-serif' font-size='32' font-weight='800' fill='%23ffffff'%3E${ch}%3C/text%3E%3C/svg%3E`;
+  };
+
   // Avatar lookup and resolution helper
   const resolveAvatar = (member: FamilyMember) => {
     const av = member.avatar || member.avatarUrl;
@@ -101,42 +107,22 @@ const SharedFamilyCart: React.FC = () => {
       return resolveImageUrl(av);
     }
     const term = String(member.name || '').toLowerCase();
-    if (term.includes('mẹ') || term.includes('mom')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuDutjzWaEIpU0Chk0r3K9_qS2TD1zfKSmvsabmiwFe7eOJMYcIT4hEj4sB9AlybPGZn7D4tck9XUty8SV6yme9t17tgRWQrqLNna6LqY0-6SqQPBku8S8GwLAae8D7h9USO6BylawHeHqTQyn7BhnEjKpdyoi6icflyQqOo1doNTUnKRwGgGjbeFGtSABKQxT6OzqOAa1t4wratuOnTNzeT6B444Ezvf8IAlGq58dUFK9kP3v76z1D8X5iP0nD8GABa2rIY89fzGPU';
-    }
-    if (term.includes('bố') || term.includes('dad') || term.includes('ba')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuCrQevGzi3vgAhvtpgPg5xLA35yER8g-KQWXlrFZSoxB1QinizbERNQt1ZuVoPCc28KhO3--_9rnud6AK2s8FOyGhAy6z60ih_njjKqbTvIYBlPUnPuDv74JCbrsio7DymQUzJFVjezzKMBfrwEcXVB5ezr9rds30S1MuvImvu-NbnLIrn9TQ843oDzzhuVKwo4XuD0Fx3R3_6j368zXJ4ZUbMnA7cKHoCYujzxxNWOX8J6bNV1Nj-5UAktYqmGzfjetzKkwOVmRBo';
-    }
-    if (term.includes('minh') || term.includes('con trai')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuBI_T5Tz1vTejG6t2_0qtWFvV39bzDPa5gG46pYlhOu5A1nrH6Qpx14FS_4Rz2fqOkRpL2oeoCJpRkYdnespPMGDYTM0rPDOD34qBoqfjqUJN2sd2FkdbTwhlFwIWT4LH9ImtkKchIkyhXWns88o5_38O1AQL3EZJQX9aKOdbpA-eo7mgExcYydrn9azF_JfR0E62gs8VLun3recUyEm4z4UNP3jFlch8ELMo6TuKrHK34LAKJASGGMiBcI8GwsOIA2U_gPmRXy_bc';
-    }
-    if (term.includes('ông') || term.includes('bà') || term.includes('ngoại') || term.includes('nội')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuAYJ-BOGgDr19e-X7ig9xeba1_PaIdYQcoYPnS1-vprv6PtwY33MuSvDW7j8L_VjhJplKddqoPO4bYbwwJM5AzmGmbUrG_wMGmjob-P_Q7e_RQX-jNjnDxuS31dq8_7MAV2VL4wsLbh7InQeOcNQYe_9r9-2X8UrSyhm7OTeDi9PyYEJqo3QXCzHBX__4WspVG6dQFEMLjrpK_t8cEKfFwyrsQ7uapYSO0aBRZ2SOWaiWp_hXKNoHihjvfOIJFmauQjY9ErdUT4wYQ';
-    }
-    if (term.includes('con gái') || term.includes('vy') || term.includes('hoa')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuD-yOntw729I3mP_qsoT8e5JWbvFAQWra1HnE2NwWNB-Le0V-PsCjeTL84g30-j_5onGOy04oHRcw1gwxSJ3so2dCFTA9Ay_5dz9mvIYyOx_gnEk2mm74ZJYegtyhnUJfZSKXK7VLOjm6CrnEm7X33pW3CwgCidoPkH-106FER4FyeIyaD-gJ2rbut6rdf0gG-jICPuhHo-0N-68Q9517FE1BSpE5w16-tXnOZaIjeSgxQodqHkzEWCvI-Cv8rep2CCfA_puG7QBp8';
-    }
+    if (term.includes('mẹ') || term.includes('mom')) return buildInitialAvatar('M', '#E11D48');
+    if (term.includes('bố') || term.includes('dad') || term.includes('ba')) return buildInitialAvatar('B', '#2563EB');
+    if (term.includes('minh') || term.includes('con trai')) return buildInitialAvatar('T', '#059669');
+    if (term.includes('ông') || term.includes('bà') || term.includes('ngoại') || term.includes('nội')) return buildInitialAvatar('O', '#D97706');
+    if (term.includes('con gái') || term.includes('vy') || term.includes('hoa')) return buildInitialAvatar('G', '#7C3AED');
     return null;
   };
 
   const getAvatarUrl = (nameOrRole: string) => {
     const term = String(nameOrRole || '').toLowerCase();
-    if (term.includes('mẹ') || term.includes('mom')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuDutjzWaEIpU0Chk0r3K9_qS2TD1zfKSmvsabmiwFe7eOJMYcIT4hEj4sB9AlybPGZn7D4tck9XUty8SV6yme9t17tgRWQrqLNna6LqY0-6SqQPBku8S8GwLAae8D7h9USO6BylawHeHqTQyn7BhnEjKpdyoi6icflyQqOo1doNTUnKRwGgGjbeFGtSABKQxT6OzqOAa1t4wratuOnTNzeT6B444Ezvf8IAlGq58dUFK9kP3v76z1D8X5iP0nD8GABa2rIY89fzGPU';
-    }
-    if (term.includes('bố') || term.includes('dad') || term.includes('ba')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuCrQevGzi3vgAhvtpgPg5xLA35yER8g-KQWXlrFZSoxB1QinizbERNQt1ZuVoPCc28KhO3--_9rnud6AK2s8FOyGhAy6z60ih_njjKqbTvIYBlPUnPuDv74JCbrsio7DymQUzJFVjezzKMBfrwEcXVB5ezr9rds30S1MuvImvu-NbnLIrn9TQ843oDzzhuVKwo4XuD0Fx3R3_6j368zXJ4ZUbMnA7cKHoCYujzxxNWOX8J6bNV1Nj-5UAktYqmGzfjetzKkwOVmRBo';
-    }
-    if (term.includes('minh') || term.includes('con trai')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuBI_T5Tz1vTejG6t2_0qtWFvV39bzDPa5gG46pYlhOu5A1nrH6Qpx14FS_4Rz2fqOkRpL2oeoCJpRkYdnespPMGDYTM0rPDOD34qBoqfjqUJN2sd2FkdbTwhlFwIWT4LH9ImtkKchIkyhXWns88o5_38O1AQL3EZJQX9aKOdbpA-eo7mgExcYydrn9azF_JfR0E62gs8VLun3recUyEm4z4UNP3jFlch8ELMo6TuKrHK34LAKJASGGMiBcI8GwsOIA2U_gPmRXy_bc';
-    }
-    if (term.includes('ông') || term.includes('bà') || term.includes('ngoại') || term.includes('nội')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuAYJ-BOGgDr19e-X7ig9xeba1_PaIdYQcoYPnS1-vprv6PtwY33MuSvDW7j8L_VjhJplKddqoPO4bYbwwJM5AzmGmbUrG_wMGmjob-P_Q7e_RQX-jNjnDxuS31dq8_7MAV2VL4wsLbh7InQeOcNQYe_9r9-2X8UrSyhm7OTeDi9PyYEJqo3QXCzHBX__4WspVG6dQFEMLjrpK_t8cEKfFwyrsQ7uapYSO0aBRZ2SOWaiWp_hXKNoHihjvfOIJFmauQjY9ErdUT4wYQ';
-    }
-    if (term.includes('con gái') || term.includes('vy') || term.includes('hoa')) {
-      return 'https://lh3.googleusercontent.com/aida-public/AB6AXuD-yOntw729I3mP_qsoT8e5JWbvFAQWra1HnE2NwWNB-Le0V-PsCjeTL84g30-j_5onGOy04oHRcw1gwxSJ3so2dCFTA9Ay_5dz9mvIYyOx_gnEk2mm74ZJYegtyhnUJfZSKXK7VLOjm6CrnEm7X33pW3CwgCidoPkH-106FER4FyeIyaD-gJ2rbut6rdf0gG-jICPuhHo-0N-68Q9517FE1BSpE5w16-tXnOZaIjeSgxQodqHkzEWCvI-Cv8rep2CCfA_puG7QBp8';
-    }
-    return 'https://lh3.googleusercontent.com/aida-public/AB6AXuBuOFYmyn5FGJFo6Izmv02mTrvusFbXwptoEfIYDpBH9BmO2UAOTX7HtizKxuv5z_9OUHGSdU3JNhDzBXiUd7OyeaWlwyRNv41Ncikoyh5qHgVM-TfK_aXWMQfgPZK5xyHut1Cy1jYGFGPdrecmLGsofDqS683gGGC1YxKfQm6M2BEIiaKVAE7C5J6zyI9g2OJELSgj4RCgjuO_NGWevTkGy7ojrG_oaOeaZufRNbWeuRrj_pMXN3bwwaSHkkdAYl1Ja1gPqq9ACZ4';
+    if (term.includes('mẹ') || term.includes('mom')) return buildInitialAvatar('M', '#E11D48');
+    if (term.includes('bố') || term.includes('dad') || term.includes('ba')) return buildInitialAvatar('B', '#2563EB');
+    if (term.includes('minh') || term.includes('con trai')) return buildInitialAvatar('T', '#059669');
+    if (term.includes('ông') || term.includes('bà') || term.includes('ngoại') || term.includes('nội')) return buildInitialAvatar('O', '#D97706');
+    if (term.includes('con gái') || term.includes('vy') || term.includes('hoa')) return buildInitialAvatar('G', '#7C3AED');
+    return buildInitialAvatar(nameOrRole || 'L', '#C1121F');
   };
 
   const getChatMessageAvatar = (msg: ChatMessage) => {
@@ -216,10 +202,17 @@ const SharedFamilyCart: React.FC = () => {
     prevChatLengthRef.current = chatMessages.length;
   }, [chatMessages]);
 
+  const joinedRoomCodeRef = useRef<string>('');
+
   // Re-emit join when connection params or user credentials load
   useEffect(() => {
-    if (joined && roomCode) {
-      socket.emit('family_cart_join', { roomCode, userId, userName, avatar: user?.avatar, avatarUrl: user?.avatar });
+    if (joined && roomCode && userId) {
+      const joinKey = `${roomCode}_${userId}_${userName}`;
+      if (joinedRoomCodeRef.current !== joinKey) {
+        joinedRoomCodeRef.current = joinKey;
+        if (!socket.connected) socket.connect();
+        socket.emit('family_cart_join', { roomCode, userId, userName, avatar: user?.avatar, avatarUrl: user?.avatar });
+      }
     }
   }, [joined, roomCode, userId, userName, user?.avatar]);
 
@@ -230,6 +223,9 @@ const SharedFamilyCart: React.FC = () => {
     
     if (!socket.connected) socket.connect();
     
+    const joinKey = `${code}_${userId}_${userName}`;
+    joinedRoomCodeRef.current = joinKey;
+
     socket.emit('family_cart_join', {
       roomCode: code,
       userId,
@@ -255,6 +251,9 @@ const SharedFamilyCart: React.FC = () => {
 
     if (!socket.connected) socket.connect();
 
+    const joinKey = `${cleanCode}_${userId}_${userName}`;
+    joinedRoomCodeRef.current = joinKey;
+
     socket.emit('family_cart_join', {
       roomCode: cleanCode,
       userId,
@@ -274,6 +273,7 @@ const SharedFamilyCart: React.FC = () => {
     if (roomCode) {
       socket.emit('family_cart_leave', { roomCode, userId });
     }
+    joinedRoomCodeRef.current = '';
     setJoined(false);
     setRoomCode('');
     setItems([]);
@@ -380,8 +380,8 @@ const SharedFamilyCart: React.FC = () => {
           <div className="absolute inset-0 z-0">
             <img 
               className="w-full h-full object-cover" 
-              alt="Asian family shopping in Retail ERP" 
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuD8l-g_ri6-NiuChzKzu5KhjMVkc0ISm470pKOA03hfKyX2gyD7QXqo7-z1KYuEYbk6G5CqV8_ILhtIl6TpJp3z7J07ummpa35bXzX6WnNFTdYeVA6Gx9VrsaIXcZb2QgKXb0qmcmw5-T5Q_M0WK2pa9HX6LFhhGfyTII3PZGBtAK0ZSMSAPzFH33qMNYBRVFo7bm93tdkcbtbHp4fWbfm_vpPJt0kzqj-INT6Vmaa1N2nrTlEx9bU_0CutdyAmKqI0HIVqgZrpel4"
+              alt="Gia đình mua sắm tại LOTTE Mart" 
+              src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1400&q=80"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/35 to-transparent"></div>
           </div>
@@ -660,7 +660,7 @@ const SharedFamilyCart: React.FC = () => {
                       <div key={item.id} className="bg-slate-50 dark:bg-slate-900/40 p-5 rounded-2xl flex flex-col gap-4 border border-slate-100 dark:border-slate-800 hover:shadow-md transition">
                         <div className="flex gap-4">
                           <div className="w-20 h-20 bg-white rounded-xl overflow-hidden flex-shrink-0 flex items-center justify-center p-1 border border-slate-100 dark:border-slate-800">
-                            <img className="w-full h-full object-contain" src={item.image || 'https://via.placeholder.com/80'} alt={item.name}/>
+                            <img className="w-full h-full object-contain" src={resolveImageUrl(item.image) || fallbackProductImage} onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }} alt={item.name}/>
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex justify-between items-start">
@@ -796,7 +796,7 @@ const SharedFamilyCart: React.FC = () => {
             <div className="bg-slate-50 dark:bg-slate-900/10 p-6 rounded-2xl border border-slate-100 dark:border-slate-850 space-y-4">
               <div>
                 <h3 className="font-bold text-lg text-slate-850 dark:text-white" style={{ fontFamily: 'Nunito, sans-serif' }}>Thêm sản phẩm nhanh</h3>
-                <p className="text-xs text-slate-400 mt-0.5">Tìm kiếm nhanh sản phẩm tại Retail ERP để cho vào giỏ hàng chung</p>
+                <p className="text-xs text-slate-400 mt-0.5">Tìm kiếm nhanh sản phẩm tại Lotte Mart để cho vào giỏ hàng chung</p>
               </div>
               <div className="relative">
                 <input 
@@ -986,7 +986,7 @@ const SharedFamilyCart: React.FC = () => {
                 </button>
 
                 <button 
-                  onClick={() => toast.info('Tính năng thanh toán nhóm Retail ERP đã được chuẩn bị!')}
+                  onClick={() => toast.info('Tính năng thanh toán nhóm Lotte Mart đã được chuẩn bị!')}
                   className="w-full py-3.5 text-white rounded-full font-bold flex items-center justify-center gap-2 hover:scale-[1.01] active:scale-98 transition shadow-lg shadow-rose-600/10"
                   style={{ background: 'linear-gradient(135deg, #970012 0%, #c1121f 100%)' }}
                 >

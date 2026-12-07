@@ -5,6 +5,7 @@ import { endpoints } from '../api/endpoints';
 import i18n from '../i18n';
 import type { ViewHistoryItem, ViewHistoryTrackPayload } from '../types/viewHistory';
 import { normalizeViewHistoryItem } from '../types/viewHistory';
+import { fallbackProductImage } from '../utils/imageUrl';
 
 const LOCAL_HISTORY_KEY = 'view_history';
 const LEGACY_LOCAL_HISTORY_KEY = 'lotte_view_history_guest_v1';
@@ -44,7 +45,7 @@ const normalizeTrackPayload = (payload: ViewHistoryTrackPayload): ViewHistoryTra
     product_id: toSafeString(payload.product_id || ''),
     branch_product_id: toSafeString(payload.branch_product_id || '') || undefined,
     product_name: toSafeString(payload.product_name || '') || i18n.t('common.product'),
-    product_image: toSafeString(payload.product_image || '') || 'https://via.placeholder.com/300x300?text=Product',
+    product_image: toSafeString(payload.product_image || '') || fallbackProductImage,
     price: toSafeNumber(payload.price, 0),
     original_price: toSafeNumber(payload.original_price, 0),
     category: toSafeString(payload.category || ''),

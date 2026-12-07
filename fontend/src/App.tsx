@@ -12,6 +12,8 @@ import { addNotification } from './slices/notificationSlice.ts';
 import { updateCartFromServer } from './slices/cartSlice.ts';
 import ToastContainer from './components/Toast/ToastContainer.tsx';
 import { socket } from './services/socket.ts';
+import { resolveImageUrl } from './utils/imageUrl.ts';
+import { hasPermission } from './admin/utils/permission.ts';
 
 // Pages
 import Home from './pages/Home.tsx';
@@ -87,6 +89,47 @@ import LotteFunZone from './pages/LotteFunZone.tsx';
 import AdminGamification from './admin/pages/AdminGamification.tsx';
 
 
+const detectFaviconMimeType = (url: string): string => {
+  const clean = url.split('?')[0].split('#')[0].toLowerCase();
+  if (clean.endsWith('.svg')) return 'image/svg+xml';
+  if (clean.endsWith('.ico')) return 'image/x-icon';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
+  return 'image/png';
+};
+
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [pathname]);
+  return null;
+};
+
+const AdminIndexRedirect = () => {
+  const admin = useAppSelector((state) => state.adminAuth.admin);
+  const isShipper =
+    String(admin?.role_key || admin?.role || '').toLowerCase() === 'shipper' ||
+    Number(admin?.role_id) === 6;
+  if (isShipper || !hasPermission(admin, 'dashboard.read')) {
+    return <Navigate to="/admin/orders" replace />;
+  }
+  return <Navigate to="/admin/dashboard" replace />;
+};
+
+const ShipperPortalRedirect = () => {
+  const { admin, token } = useAppSelector((state) => state.adminAuth);
+  const storedAdminToken = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
+  const isCustomer =
+    admin?.role_key === 'customer' ||
+    (admin && !admin.role_key && Number(admin.role_id || 3) === 3);
+
+  if ((token || storedAdminToken) && !isCustomer) {
+    return <Navigate to="/admin/orders?view=shipper" replace />;
+  }
+  return <Navigate to="/admin/login?redirect=%2Fadmin%2Forders%3Fview%3Dshipper" replace />;
+};
+
 function App() {
   const dispatch = useAppDispatch();
   const location = useLocation();
@@ -139,21 +182,25 @@ function App() {
       dataService.getAdminSettings().then(settings => {
         if (settings) {
           // Browser tab title — prefer dedicated system_name, fallback to brand_name
-          const tabTitle = settings.system_name || settings.brand_name || "Retail ERP";
+          const tabTitle = settings.system_name || settings.brand_name || "LOTTE Mart";
           if (tabTitle) document.title = tabTitle;
 
           // Dynamic favicon — prefer dedicated favicon_url, fallback to brand_logo_url
-          const faviconUrl = settings.favicon_url || settings.brand_logo_url;
-          if (faviconUrl) {
-            const clean = faviconUrl.split('?')[0];
-            // Remove ALL existing favicon links so the browser cannot cache the Vite default
-            document.querySelectorAll("link[rel='icon'], link[rel='shortcut icon']").forEach(el => el.remove());
-            const link = document.createElement('link');
-            link.id = 'dynamic-favicon';
-            link.rel = 'icon';
-            link.type = 'image/png';
-            link.href = `${clean}?v=${Date.now()}`;
-            document.head.appendChild(link);
+          // If both are empty/unset, keep default /logo-mark.png & /favicon.ico from index.html
+          const rawFaviconUrl = String(settings.favicon_url || settings.brand_logo_url || '').trim();
+          if (rawFaviconUrl) {
+            const resolved = resolveImageUrl(rawFaviconUrl);
+            if (resolved && !resolved.startsWith('data:image/svg+xml')) {
+              const clean = resolved.split('?')[0];
+              const mimeType = detectFaviconMimeType(clean);
+              document.querySelectorAll("link[rel='icon'], link[rel='shortcut icon']").forEach(el => el.remove());
+              const link = document.createElement('link');
+              link.id = 'dynamic-favicon';
+              link.rel = 'icon';
+              link.type = mimeType;
+              link.href = `${clean}?v=${Date.now()}`;
+              document.head.appendChild(link);
+            }
           }
         }
       }).catch(() => {});
@@ -216,6 +263,17 @@ function App() {
   useEffect(() => {
     const userId = String((authState.user as any)?.id || (authState.user as any)?._id || (authState.user as any)?.user_id || '');
     if (authState.isAuthenticated && userId && !isAdminRoute) {
+      const authToken = authState.token || localStorage.getItem('lottemart_token') || '';
+      if (authToken) {
+        const currentAuthToken = (socket.auth as { token?: string } | undefined)?.token;
+        if (currentAuthToken !== authToken) {
+          socket.auth = { token: authToken };
+          if (socket.connected) {
+            socket.disconnect();
+            socket.connect();
+          }
+        }
+      }
       socket.emit('join_user', userId);
 
       const handleNewNotification = (notification: any) => {
@@ -234,7 +292,7 @@ function App() {
         socket.off('cart_updated', handleCartUpdated);
       };
     }
-  }, [authState.isAuthenticated, authState.user, isAdminRoute, dispatch]);
+  }, [authState.isAuthenticated, authState.user, authState.token, isAdminRoute, dispatch]);
 
   // Admin routes have their own loading gate via AdminGuard — don't block them here
   if (isBootstrapping && !isAdminRoute) {
@@ -252,13 +310,14 @@ function App() {
       <div className="h-screen w-full flex flex-col items-center justify-center bg-slate-50 text-center p-8">
         <span className="material-symbols-outlined text-6xl text-orange-500 mb-4 animate-bounce">construction</span>
         <h1 className="text-3xl font-black text-slate-800 mb-2">Hệ thống đang bảo trì</h1>
-        <p className="text-slate-500 max-w-md">Retail ERP đang được nâng cấp để mang lại trải nghiệm tốt hơn. Vui lòng quay lại sau ít phút, xin lỗi vì sự bất tiện này!</p>
+        <p className="text-slate-500 max-w-md">Lotte Mart đang được nâng cấp để mang lại trải nghiệm tốt hơn. Vui lòng quay lại sau ít phút, xin lỗi vì sự bất tiện này!</p>
       </div>
     );
   }
 
   return (
     <>
+      <ScrollToTop />
       {!isAdminRoute && <Header />}
       {!isAdminRoute && (bootstrapError || productState.status === 'failed') && (
         <div className="mx-auto mt-4 w-[min(100%,1200px)] px-4">
@@ -323,25 +382,31 @@ function App() {
         <Route path="/promotions" element={<Promotions />} />
         <Route path="/promotions/:id" element={<PromotionDetail />} />
         
+        {/* Dedicated Shipper / Delivery Portal Entry Routes */}
+        <Route path="/shipper" element={<ShipperPortalRedirect />} />
+        <Route path="/shipper/*" element={<ShipperPortalRedirect />} />
+        <Route path="/delivery" element={<ShipperPortalRedirect />} />
+        <Route path="/delivery/*" element={<ShipperPortalRedirect />} />
+
         {/* Admin Routes */}
         <Route path="/admin/login" element={<AdminLogin />} />
         
         <Route element={<AdminGuard />}>
           <Route path="/admin" element={<AdminLayout />}>
-            <Route index element={<Navigate to="/admin/dashboard" replace />} />
-            <Route path="dashboard" element={<AdminDashboard />} />
-            <Route path="products" element={<AdminProductManagement />} />
+            <Route index element={<AdminIndexRedirect />} />
+            <Route path="dashboard" element={<AdminPermissionGuard permission="dashboard.read"><AdminDashboard /></AdminPermissionGuard>} />
+            <Route path="products" element={<AdminPermissionGuard permission="products.read"><AdminProductManagement /></AdminPermissionGuard>} />
             <Route path="categories" element={<AdminPermissionGuard permission="products.read"><AdminCategoryManagement /></AdminPermissionGuard>} />
-            <Route path="customers" element={<AdminCustomers />} />
-            <Route path="coupons" element={<AdminCouponsManagement />} />
-            <Route path="gamification" element={<AdminGamification />} />
-            <Route path="events" element={<AdminLotteMartEventsManagementPortal />} />
-            <Route path="settings" element={<AdminSystemSettings />} />
-            <Route path="orders" element={<AdminLotteMartOrderManagement />} />
-            <Route path="reviews" element={<AdminReviewsManagement />} />
-            <Route path="questions" element={<AdminQuestions />} />
-            <Route path="support" element={<AdminSupportTickets />} />
-            <Route path="returns" element={<AdminReturnRequests />} />
+            <Route path="customers" element={<AdminPermissionGuard permission="customers.read"><AdminCustomers /></AdminPermissionGuard>} />
+            <Route path="coupons" element={<AdminPermissionGuard permission="coupons.read"><AdminCouponsManagement /></AdminPermissionGuard>} />
+            <Route path="gamification" element={<AdminPermissionGuard permission="settings.read"><AdminGamification /></AdminPermissionGuard>} />
+            <Route path="events" element={<AdminPermissionGuard permission="posts.read"><AdminLotteMartEventsManagementPortal /></AdminPermissionGuard>} />
+            <Route path="settings" element={<AdminPermissionGuard permission="settings.read"><AdminSystemSettings /></AdminPermissionGuard>} />
+            <Route path="orders" element={<AdminPermissionGuard permission="orders.read"><AdminLotteMartOrderManagement /></AdminPermissionGuard>} />
+            <Route path="reviews" element={<AdminPermissionGuard permission="reviews.read"><AdminReviewsManagement /></AdminPermissionGuard>} />
+            <Route path="questions" element={<AdminPermissionGuard permission="reviews.read"><AdminQuestions /></AdminPermissionGuard>} />
+            <Route path="support" element={<AdminPermissionGuard permission="support.read"><AdminSupportTickets /></AdminPermissionGuard>} />
+            <Route path="returns" element={<AdminPermissionGuard permission="returns.read"><AdminReturnRequests /></AdminPermissionGuard>} />
             <Route path="suppliers" element={<AdminPermissionGuard permission="suppliers.read"><AdminSuppliers /></AdminPermissionGuard>} />
             <Route path="import-orders" element={<AdminPermissionGuard permission="imports.read"><AdminImportOrders /></AdminPermissionGuard>} />
             <Route path="import-receipts" element={<AdminPermissionGuard permission="imports.read"><AdminImportReceipts /></AdminPermissionGuard>} />
@@ -349,7 +414,7 @@ function App() {
             <Route path="stock-movements" element={<AdminPermissionGuard permission="inventory.read"><AdminStockMovements /></AdminPermissionGuard>} />
             <Route path="roles" element={<AdminPermissionGuard superAdminOnly><AdminRolesPermissions /></AdminPermissionGuard>} />
             <Route path="audit-logs" element={<AdminPermissionGuard permission="audit.read"><AdminAuditLogs /></AdminPermissionGuard>} />
-            <Route path="branch-locations" element={<AdminPermissionGuard permission="settings.read"><AdminBranchLocations /></AdminPermissionGuard>} />
+            <Route path="branch-locations" element={<AdminPermissionGuard permission="branches.read"><AdminBranchLocations /></AdminPermissionGuard>} />
           </Route>
         </Route>
 

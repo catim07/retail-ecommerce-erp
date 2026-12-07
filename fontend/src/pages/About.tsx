@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import aboutHeroImg from "../assets/about-hero.png";
 import aboutStoreImg from "../assets/about-store.png";
 import aboutCtaBgImg from "../assets/about-cta-bg.png";
 
@@ -123,8 +122,8 @@ const About: React.FC = () => {
       <section id="about-hero" className="relative min-h-[520px] md:min-h-[620px] flex items-center justify-center overflow-hidden">
         {/* Background image */}
         <img
-          src={aboutHeroImg}
-          alt=""
+          src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1600&q=85"
+          alt="Siêu thị LOTTE Mart Việt Nam"
           className="absolute inset-0 w-full h-full object-cover"
         />
         {/* Gradient overlay */}
@@ -199,7 +198,7 @@ const About: React.FC = () => {
                 <div className="absolute -inset-3 rounded-2xl bg-gradient-to-br from-[#E60012]/10 to-[#FFD400]/10 blur-sm group-hover:blur-md transition-all duration-500" />
                 <img
                   src={aboutStoreImg}
-                  alt="Retail ERP store"
+                  alt="Lotte Mart store"
                   className="relative rounded-2xl shadow-2xl w-full aspect-[4/3] object-cover ring-1 ring-black/5"
                 />
               </div>

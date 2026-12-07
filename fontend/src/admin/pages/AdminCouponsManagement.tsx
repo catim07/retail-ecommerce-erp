@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from '../../components/Toast/toastEvent';
+import { resolveImageUrl, fallbackProductImage } from '../../utils/imageUrl';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { couponService } from '../../services/couponService';
@@ -2300,7 +2301,15 @@ const AdminCouponsManagement: React.FC = () => {
             </label>
 
              <div className="mt-2 border rounded-xl overflow-hidden relative" style={{ height: '120px' }}>
-                <img src={basicForm.imagePreview || basicForm.imageUrl || 'https://via.placeholder.com/800x400'} alt="preview bg" className="absolute inset-0 w-full h-full object-cover" />
+                <img
+                  src={resolveImageUrl(basicForm.imagePreview || basicForm.imageUrl)}
+                  alt="preview bg"
+                  className="absolute inset-0 w-full h-full object-cover"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (img.src !== fallbackProductImage) img.src = fallbackProductImage;
+                  }}
+                />
                 <div className="absolute inset-0 flex flex-col justify-center px-6" style={{ background: basicForm.overlay_color }}>
                    <div style={{ color: basicForm.text_color, textShadow: basicForm.text_shadow ? '0 2px 6px rgba(0,0,0,0.6)' : 'none' }}>
                       <h3 className="text-xl font-bold">{basicForm.title || 'Tiêu đề Banner'}</h3>
@@ -2741,7 +2750,15 @@ const AdminCouponsManagement: React.FC = () => {
                               aspectRatio=""
                             />
                           ) : (
-                            <img src={imageUrl || 'https://via.placeholder.com/80'} alt="Thumb" className="w-16 h-10 object-cover rounded shadow-sm border border-slate-200" />
+                            <img
+                              src={resolveImageUrl(imageUrl)}
+                              alt="Thumb"
+                              className="w-16 h-10 object-cover rounded shadow-sm border border-slate-200"
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (img.src !== fallbackProductImage) img.src = fallbackProductImage;
+                              }}
+                            />
                           )}
                           <div className="flex flex-col min-w-0">
                             <span className="text-sm font-bold text-on-surface line-clamp-1">{item.title || item.code || '-'}</span>

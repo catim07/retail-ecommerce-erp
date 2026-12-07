@@ -12,6 +12,7 @@ import { normalizeCategories, normalizeProductLike } from '../utils/productNorma
 import { getProductUrl } from '../utils/productUrl';
 import { formatRating } from '../utils/formatRating';
 import { CategoryIcon } from '../components/CategoryIcon';
+import { resolveImageUrl, fallbackProductImage } from '../utils/imageUrl';
 
 const Products: React.FC = () => {
   const { t } = useTranslation();
@@ -22,6 +23,7 @@ const Products: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [likedProducts, setLikedProducts] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [mobileCatOpen, setMobileCatOpen] = useState(false);
   
   const dispatch = useAppDispatch();
   const { isAuthenticated } = useAppSelector(state => state.auth);
@@ -44,8 +46,10 @@ const Products: React.FC = () => {
   const pageSize = 9; 
 
   React.useEffect(() => {
-    // Fetch categories on mount
-    productService.getCategories().then((data: any) => setCategories(normalizeCategories(data || [])));
+    productService
+      .getCategories()
+      .then((data: any) => setCategories(normalizeCategories(data || [])))
+      .catch(() => setCategories([]));
   }, []);
 
   React.useEffect(() => {
@@ -201,8 +205,9 @@ const Products: React.FC = () => {
       <div className="relative overflow-hidden bg-white dark:bg-white/5 rounded-xl p-8 mb-8 border border-primary/5 shadow-sm">
         <div className="relative z-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h1 className="text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight mb-2">
-              🛍️ {t('product.products')}
+            <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 dark:text-white tracking-tight mb-2 flex items-center gap-2.5">
+              <span className="material-symbols-outlined text-[#C1121F] text-3xl sm:text-4xl">storefront</span>
+              <span>{t('product.products')}</span>
             </h1>
             <p className="text-slate-500 dark:text-slate-400 max-w-lg">
               {t('product.discoverProducts')}
@@ -226,15 +231,17 @@ const Products: React.FC = () => {
             <div className="bg-white/60 dark:bg-white/5 backdrop-blur-md rounded-xl p-5 border border-primary/10 shadow-sm">
               <div className="space-y-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                  <label htmlFor="products-search-input" className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
                     {t('product.search')}
                   </label>
                   <div className="relative group">
                     <input
+                      id="products-search-input"
+                      name="search"
                       type="text"
                       value={searchTerm}
                       onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-                      className="w-full pl-10 pr-4 py-2.5 rounded-lg border-primary/10 bg-white/50 dark:bg-background-dark/50 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all text-sm"
+                      className="w-full pl-10 pr-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:border-primary focus:ring-4 focus:ring-primary/10 transition-all text-sm outline-none"
                       placeholder={t('product.productName')}
                     />
                     <span className="material-symbols-outlined absolute left-3 top-2.5 text-slate-400 group-focus-within:text-primary transition-colors">
@@ -244,14 +251,16 @@ const Products: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                  <label htmlFor="products-sort-select" className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
                     {t('product.sort')}
                   </label>
                   <div className="relative">
                     <select
+                      id="products-sort-select"
+                      name="sort"
                       value={sortBy}
                       onChange={handleSortChange}
-                      className="w-full pl-3 pr-10 py-2.5 rounded-lg border-primary/10 bg-white/50 dark:bg-background-dark/50 focus:border-primary focus:ring-4 focus:ring-primary/10 appearance-none bg-none text-sm transition-all"
+                      className="w-full pl-3 pr-10 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:border-primary focus:ring-4 focus:ring-primary/10 appearance-none bg-none text-sm transition-all outline-none"
                     >
                       <option value="newest">{t('product.newest')}</option>
                       <option value="best-seller">{t('product.bestSeller')}</option>
@@ -267,15 +276,24 @@ const Products: React.FC = () => {
               </div>
             </div>
 
-            {/* Categories */}
-            <div className="bg-white/60 dark:bg-white/5 backdrop-blur-md rounded-xl p-5 border border-primary/10 shadow-sm">
-              <h3 className="font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                <span className="material-symbols-outlined text-primary">category</span>
-                {t('product.category')}
-              </h3>
-              <div className="space-y-1">
+            {/* Categories (collapsible on mobile, always expanded on lg+) */}
+            <div className="bg-white/80 dark:bg-white/5 backdrop-blur-md rounded-xl p-4 sm:p-5 border border-primary/10 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setMobileCatOpen((v) => !v)}
+                className="w-full flex items-center justify-between font-bold text-slate-900 dark:text-white lg:cursor-default"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="material-symbols-outlined text-primary">category</span>
+                  {t('product.category')}
+                </span>
+                <span className="material-symbols-outlined lg:hidden text-slate-400">
+                  {mobileCatOpen ? 'expand_less' : 'expand_more'}
+                </span>
+              </button>
+              <div className={`space-y-1 mt-4 ${mobileCatOpen ? 'block' : 'hidden lg:block'}`}>
                 <button
-                  onClick={() => handleCategoryClick(null)}
+                  onClick={() => { handleCategoryClick(null); setMobileCatOpen(false); }}
                   className={`flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all w-full text-left ${
                     activeCategory === null ? 'bg-primary text-white shadow-md shadow-primary/20' : 'hover:bg-primary/5 dark:hover:bg-white/5 text-slate-600 dark:text-slate-400 hover:text-primary'
                   }`}
@@ -290,7 +308,7 @@ const Products: React.FC = () => {
                   return (
                     <button
                       key={categoryId}
-                      onClick={() => handleCategoryClick(categoryId)}
+                      onClick={() => { handleCategoryClick(categoryId); setMobileCatOpen(false); }}
                       className={`flex items-center justify-between px-3 py-2.5 rounded-lg transition-all w-full text-left group ${
                         isActive ? 'bg-primary text-white shadow-md shadow-primary/20' : 'hover:bg-primary/5 dark:hover:bg-white/5 text-slate-600 dark:text-slate-400 hover:text-primary'
                       }`}
@@ -347,8 +365,8 @@ const Products: React.FC = () => {
           <div
             className={
               viewMode === 'grid'
-                ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6'
-                : 'flex flex-col gap-6'
+                ? 'grid grid-cols-2 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-6'
+                : 'flex flex-col gap-4 sm:gap-6'
             }
           >
             {products.length > 0 ? (
@@ -368,16 +386,19 @@ const Products: React.FC = () => {
                   <Link
                     key={String(item.id || item._id)}
                     to={productLink}
-                    className={`group relative flex flex-col bg-white dark:bg-white/5 rounded-xl border border-primary/5 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 cursor-pointer ${
+                    className={`group relative flex bg-white dark:bg-white/5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300 cursor-pointer overflow-hidden ${
                       isOutOfStock ? 'grayscale-[0.3]' : ''
-                    } ${viewMode === 'list' ? 'flex-row gap-6 p-6' : ''}`}
+                    } ${viewMode === 'list' ? 'flex-col sm:flex-row gap-4 sm:gap-6 p-4 sm:p-6' : 'flex-col'}`}
                   >
                     {/* Ảnh */}
-                    <div className={`relative overflow-hidden rounded-xl bg-slate-50 dark:bg-background-dark/50 ${viewMode === 'list' ? 'w-48 flex-shrink-0 aspect-square' : 'aspect-square'}`}>
+                    <div className={`relative overflow-hidden rounded-xl bg-white dark:bg-slate-900 ${viewMode === 'list' ? 'w-full sm:w-48 flex-shrink-0 aspect-square' : 'aspect-square border-b border-slate-100 dark:border-slate-800'}`}>
                       <img
-                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                        className="w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-500"
                         alt={item.name}
-                        src={item.image || 'https://via.placeholder.com/400x400?text=San+pham'}
+                        src={resolveImageUrl(item.image || item.thumbnail)}
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = fallbackProductImage;
+                        }}
                       />
 
                       {/* Badges */}
@@ -434,7 +455,7 @@ const Products: React.FC = () => {
                     </div>
 
                     {/* Nội dung */}
-                    <div className={`flex-1 ${viewMode === 'list' ? 'flex flex-col justify-between' : 'p-5'} ${isOutOfStock ? 'opacity-70' : ''}`}>
+                    <div className={`flex-1 flex flex-col ${viewMode === 'list' ? 'justify-between' : 'p-3 sm:p-5'} ${isOutOfStock ? 'opacity-70' : ''}`}>
                       <div className="flex items-center justify-between mb-1">
                         <span className="text-[10px] font-bold text-primary uppercase tracking-widest">
                           {item.brand || 'Lotte Selection'}
@@ -450,11 +471,11 @@ const Products: React.FC = () => {
                         )}
                       </div>
 
-                      <h3 className="text-base font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug mb-3">
+                      <h3 className="text-xs sm:text-base font-bold text-slate-900 dark:text-white line-clamp-2 leading-snug mb-2 sm:mb-3 min-h-[2.2rem] sm:min-h-[2.75rem]">
                         {item.name}
                       </h3>
 
-                      <div className="flex flex-wrap gap-1.5 mb-4">
+                      <div className="flex flex-wrap gap-1 mb-3">
                         {item.unit && (
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-500">
                             {item.unit}
@@ -463,45 +484,45 @@ const Products: React.FC = () => {
                         {item.tags?.slice(0, 2).map((tag: string, i: number) => (
                           <span
                             key={i}
-                            className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-500"
+                            className="hidden sm:inline-block text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/10 text-slate-500"
                           >
                             {tag}
                           </span>
                         ))}
                       </div>
 
-                      <div className="mt-auto">
-                        <div className="flex items-baseline gap-2 mb-1">
-                          <span className="text-xl font-extrabold text-primary">
-                            {item.price > 0 ? `${item.price.toLocaleString('vi-VN')}đ` : t('product.contactPrice')}
+                      <div className="mt-auto space-y-2">
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="text-base sm:text-xl font-extrabold text-primary">
+                            {item.price > 0 ? `${item.price.toLocaleString('vi-VN')}₫` : t('product.contactPrice')}
                           </span>
                           {item.original_price && item.original_price > item.price && item.price > 0 && (
-                            <span className="text-sm text-slate-400 line-through">
-                              {item.original_price.toLocaleString('vi-VN')}đ
+                            <span className="text-xs sm:text-sm text-slate-400 line-through">
+                              {item.original_price.toLocaleString('vi-VN')}₫
                             </span>
                           )}
                         </div>
 
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                              isOutOfStock
-                                ? 'text-red-600 bg-red-50 dark:bg-red-500/10'
-                                : 'text-emerald-600 bg-emerald-50 dark:bg-emerald-500/10'
-                            }`}
-                          >
-                            {isOutOfStock ? t('product.outOfStock') : `${t('product.inStock')} ${item.stock}`}
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider shrink-0 ${
+                            isOutOfStock
+                              ? 'bg-red-50 text-red-600 border border-red-100 dark:bg-red-950/20 dark:text-red-400'
+                              : 'bg-emerald-50 text-emerald-700 border border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400'
+                          }`}>
+                            <span className="w-1 h-1 rounded-full bg-current"></span>
+                            {isOutOfStock ? t('product.outOfStock') : `${t('common.stock') || 'Tồn kho'}: ${item.stock}`}
                           </span>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 ml-auto shrink-0">
                             <button
+                              type="button"
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
                                 handleToggleCompare(item);
                               }}
                               disabled={compareDisabled}
-                              className={`flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${
+                              className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition-colors ${
                                 isCompared
                                   ? 'bg-blue-600 text-white hover:bg-blue-700'
                                   : compareDisabled
@@ -509,20 +530,23 @@ const Products: React.FC = () => {
                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/10 dark:text-slate-200'
                               }`}
                               title={compareDisabled ? t('compare.maxTooltip', { max: compareMaxItems }) : t('compare.addTooltip')}
+                              aria-label={isCompared ? t('compare.selected') : t('compare.compare')}
                             >
                               <span className="material-symbols-outlined text-[16px]">balance</span>
-                              {isCompared ? t('compare.selected') : t('compare.compare')}
+                              <span className="hidden sm:inline">{isCompared ? t('compare.selected') : t('compare.compare')}</span>
                             </button>
 
                             {/* Nút giỏ hàng - Ngăn chuyển trang */}
                             <button
+                              type="button"
+                              aria-label={t('common.addToCart')}
                               onClick={(e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
                                 handleAddToCart(item);
                               }}
                               disabled={isOutOfStock}
-                              className={`flex items-center gap-1 p-2 rounded-lg transition-colors ${
+                              className={`flex items-center justify-center p-1.5 sm:p-2 rounded-lg transition-colors shrink-0 ${
                                 isOutOfStock
                                   ? 'bg-slate-200 dark:bg-white/10 text-slate-400 cursor-not-allowed'
                                   : 'bg-primary hover:bg-primary/90 text-white'

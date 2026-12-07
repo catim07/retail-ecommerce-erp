@@ -143,7 +143,7 @@ const AdminImportReceipts: React.FC = () => {
     try {
       setLoading(true);
       if (type === 'pdf') {
-        exportImportReceiptPDF(receipt);
+        await exportImportReceiptPDF(receipt);
       } else {
         await exportImportReceiptWord(receipt);
       }

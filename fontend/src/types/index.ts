@@ -606,6 +606,16 @@ export interface Order {
   delivery_type?: string;
   shipping_provider?: string;
   tracking_number?: string;
+  shipper_id?: string | null;
+  branch_coordinates?: {
+    lat: number;
+    lng: number;
+  };
+  customer_coordinates?: {
+    lat: number;
+    lng: number;
+  };
+  distance_km?: number;
   updated_by?: number;
   timeline?: Array<{
     status: string;

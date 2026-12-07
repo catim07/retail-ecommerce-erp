@@ -6,6 +6,7 @@ import { login, loginWithGoogle, sendOTP, verifyOTP, clearAuthMessages, hydrateO
 import { toast } from '../components/Toast/toastEvent';
 import { setupGoogleSignIn } from '../utils/googleIdentity';
 import { authService } from '../services/authService';
+import BrandLogo from '../components/BrandLogo';
 
 const Login: React.FC = () => {
   const { t } = useTranslation();
@@ -81,6 +82,7 @@ const Login: React.FC = () => {
     if (
       redirect &&
       redirect.startsWith('/') &&
+      !redirect.startsWith('//') &&
       redirect !== '/login' &&
       redirect !== '/register' &&
       !redirect.startsWith('/admin') &&
@@ -243,13 +245,18 @@ const Login: React.FC = () => {
   };
 
   const handleSendOTP = async () => {
-    if (!phone.trim()) {
+    const cleanPhone = phone.trim();
+    if (!cleanPhone) {
       setErrors({ form: 'Vui lòng nhập số điện thoại' });
+      return;
+    }
+    if (!/^(?:\+84|0)(3[2-9]|5[689]|7[06-9]|8[1-9]|9[0-9])[0-9]{7}$/.test(cleanPhone)) {
+      setErrors({ form: 'Số điện thoại Việt Nam không hợp lệ (ví dụ: 0901234567)' });
       return;
     }
     dispatch(clearAuthMessages());
     try {
-      await dispatch(sendOTP(phone.trim())).unwrap();
+      await dispatch(sendOTP(cleanPhone)).unwrap();
       setResendCountdown(60);
       toast.success('Mã OTP đã được gửi');
     } catch (err: any) {
@@ -341,6 +348,10 @@ const Login: React.FC = () => {
       toast.error('Vui lòng nhập đầy đủ OTP và mật khẩu mới');
       return;
     }
+    if (forgotNewPassword.length < 8 || !/[A-Za-z]/.test(forgotNewPassword) || !/\d/.test(forgotNewPassword)) {
+      toast.error('Mật khẩu mới phải có ít nhất 8 ký tự, bao gồm chữ và số');
+      return;
+    }
     setIsForgotLoading(true);
     try {
       await dispatch(resetPassword({ email: forgotEmail.trim(), otp: forgotOtp.trim(), newPassword: forgotNewPassword })).unwrap();
@@ -359,67 +370,48 @@ const Login: React.FC = () => {
 
   return (
     <div className="flex min-h-screen bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 antialiased">
-      {/* Left Side: Illustrative Banner (Desktop Only) */}
-      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-primary/10">
+      {/* Left Side: Branded Lotte Mart Hero Panel (Desktop Only) */}
+      <div className="hidden lg:flex lg:w-1/2 relative overflow-hidden bg-gradient-to-br from-[#C1121F] via-[#9B0E17] to-slate-950 text-white">
         <div
-          className="absolute inset-0 bg-cover bg-center mix-blend-overlay opacity-60"
+          className="absolute inset-0 bg-cover bg-center opacity-20 mix-blend-luminosity"
           style={{
             backgroundImage:
-              'url("https://lh3.googleusercontent.com/aida-public/AB6AXuC0vaFcvRm0NyqmZh5tQaEcOGY7W6X08oj_iaRWnbSIibquhhza_mYSoJTNCVrqL0O2S5xlDSsZvDBSpMSIO-L8z-tIEA_0qSpFgLAsoV0LVXL4ovN_1golU_F2JrI7plsdhXRYtneBLDFNUbemDES_cqr3fCfKsA6k_XNRDin7PebVpp3Op3zd5IiGMkhWRUphSmjderaX0Rg2-4fzUhpkAZrwXJygWYKW1o5Q2qxPo3OoGVzFspMzbdpfa8WK_520bnrKZFGhuTc")',
+              'url("https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1400&q=80")',
           }}
         />
-        <div className="relative z-10 flex flex-col justify-center px-20 text-slate-900 dark:text-slate-100">
-          <div className="mb-8 flex items-center gap-3">
-            <div className="p-3 bg-primary rounded-xl text-white">
-              <span className="material-symbols-outlined text-3xl">shopping_cart</span>
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight">Retail ERP</h1>
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-[#9B0E17]/60 to-[#C1121F]/70" />
+        <div className="relative z-10 flex flex-col justify-center px-16 xl:px-20">
+          <div className="mb-10">
+            <BrandLogo variant="onRed" size="lg" subtitle="Việt Nam" />
           </div>
-          <h2 className="text-5xl font-black leading-tight mb-6">
+          <h2 className="text-4xl xl:text-5xl font-black leading-tight mb-6 text-white drop-shadow-sm">
             Trải nghiệm mua sắm <br />
-            <span className="text-primary">{t('auth.convenientAtHome')}</span>
+            <span className="text-amber-300">{t('auth.convenientAtHome')}</span>
           </h2>
-          <p className="text-lg text-slate-700 dark:text-slate-300 max-w-md leading-relaxed">
-            Hàng ngàn sản phẩm tươi ngon, chất lượng từ Retail ERP đang chờ đón bạn. Đăng nhập ngay để nhận ưu đãi độc quyền.
+          <p className="text-base xl:text-lg text-white/90 max-w-md leading-relaxed">
+            Hàng ngàn sản phẩm tươi ngon, chính hãng từ LOTTE Mart. Giao nhanh 45 phút từ chi nhánh gần bạn nhất.
           </p>
-          <div className="mt-12 flex gap-4">
-            <div className="flex -space-x-3">
-              <img
-                className="h-10 w-10 rounded-full border-2 border-white"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuCXpp7ANLy-cW-fHpKcURla6hBSP_UlYCZbNnxuC0ayWPALta8dFxn9mNxKFVsevtBkcnpXzeRZ5dq7rwTyZ7m0Zb17JgPhNBQJOOCyYXo31BvkkYUGUm3KxooFh_9cHaQOR3MLuZqkRIGKq5a9LgbWA9s9dKnyRWBGP9-T8qGVdnj6DrTloqhFiMVWJVWsKE7use9pQbB1h5pjib6KYBbVpuAZoNGzjAozLuDpZvzy6r64Wam7T5exwFOMp9QrQjwBLXKyu1oQ0dw"
-                alt="User avatar 1"
-              />
-              <img
-                className="h-10 w-10 rounded-full border-2 border-white"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuBHVrzc9rlOiZwcGMAz0oIa7AFxK831BW_DL-woMP8v1AnDk1ptdZa6FLA-CCfYH83DNlIldje7JBqHbUBIPJdOWKVHeBar0hOQaJnX3lXi7-I6SHN72vZYvbcNf-julCBvYBJAlyCSWBCzLXQthPCe1iniABUP2UTOKMIYCLxI737dhhJ3E4wIBOneit93hkRQby1En9ARzAR8Ca49k0R-ByLgsC3WBQwhQhm7HLHWi_9Ol3jshbriN5aEy7Y6FHU1sOlSqu8B4G4"
-                alt="User avatar 2"
-              />
-              <img
-                className="h-10 w-10 rounded-full border-2 border-white"
-                src="https://lh3.googleusercontent.com/aida-public/AB6AXuDpozpESZBnPQ1xMaX-NaO28RkjLMd08a2nGVudSdW9eikqj9gDL4D2yhntsxDyZR0uTlbMojLex9sA5JMP-3kQ9B7HYX2KQdWRL3M0hgzFwxjtMDfJFjluYJlM4dJet-WrwEZ8K1x4pCl-t5mXf3mDhAnIUwZnJK1y8RruOYHOw96aSC9FPmt9QEDg_zpZGPzdSiw3UqWRhsM9c9TEgn97oOOBG2euyQLzRmQXWXq6VECMU8Y6kXqz4mSn-6jXBnpWYFQy1eMW_0Q"
-                alt="User avatar 3"
-              />
-            </div>
-            <p className="text-sm font-medium flex items-center text-slate-600 dark:text-slate-400">
-              Hơn 1tr+ khách hàng tin dùng
-            </p>
+          <div className="mt-10 grid grid-cols-1 gap-3 max-w-md">
+            {[
+              { icon: 'verified', text: '100% hàng chính hãng chuẩn siêu thị LOTTE Mart' },
+              { icon: 'local_shipping', text: 'Giao nhanh 45 phút, theo dõi shipper trực tiếp' },
+              { icon: 'loyalty', text: 'Tích điểm thành viên & ưu đãi độc quyền mỗi ngày' },
+            ].map((feat) => (
+              <div key={feat.icon} className="flex items-center gap-3 bg-white/10 backdrop-blur-sm border border-white/15 rounded-xl px-4 py-3">
+                <span className="material-symbols-outlined text-amber-300 text-[20px]">{feat.icon}</span>
+                <span className="text-sm font-semibold text-white/95">{feat.text}</span>
+              </div>
+            ))}
           </div>
         </div>
-
-        {/* Abstract decorative elements */}
-        <div className="absolute bottom-0 right-0 w-64 h-64 bg-primary/20 rounded-full -mr-20 -mb-20 blur-3xl" />
-        <div className="absolute top-0 left-0 w-48 h-48 bg-primary/10 rounded-full -ml-10 -mt-10 blur-2xl" />
       </div>
 
-      {/* Right Side: Login Form - CĂN GIỮA THEO CHIỀU NGANG */}
-      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 bg-white dark:bg-background-dark">
-        <div className="w-full max-w-120 flex flex-col items-center">
+      {/* Right Side: Login Form */}
+      <div className="w-full lg:w-1/2 flex items-center justify-center p-6 sm:p-12 bg-white dark:bg-slate-950">
+        <div className="w-full max-w-md flex flex-col items-center">
           {/* Header Mobile Logo */}
-          <div className="lg:hidden flex items-center gap-2 mb-10">
-            <div className="size-10 bg-primary rounded-lg flex items-center justify-center text-white">
-              <span className="material-symbols-outlined">shopping_bag</span>
-            </div>
-            <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Retail ERP</span>
+          <div className="lg:hidden mb-8">
+            <BrandLogo variant="onLight" size="lg" subtitle="Siêu thị trực tuyến" />
           </div>
 
           <div className="mb-10 text-center">
@@ -435,9 +427,9 @@ const Login: React.FC = () => {
                 setErrors({});
                 dispatch(clearAuthMessages());
               }}
-              className={`px-4 py-2 rounded-xl font-semibold border transition ${loginMode === 'password' ? 'bg-primary text-white border-primary' : 'bg-white text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'}`}
+              className={`px-4 py-2.5 rounded-xl font-semibold border transition text-sm ${loginMode === 'password' ? 'bg-primary text-white border-primary' : 'bg-white text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'}`}
             >
-              Email/Password
+              Email / Mật khẩu
             </button>
             <button
               type="button"
@@ -446,9 +438,9 @@ const Login: React.FC = () => {
                 setErrors({});
                 dispatch(clearAuthMessages());
               }}
-              className={`px-4 py-2 rounded-xl font-semibold border transition ${loginMode === 'otp' ? 'bg-primary text-white border-primary' : 'bg-white text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'}`}
+              className={`px-4 py-2.5 rounded-xl font-semibold border transition text-sm ${loginMode === 'otp' ? 'bg-primary text-white border-primary' : 'bg-white text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700'}`}
             >
-              Phone OTP
+              OTP Điện thoại
             </button>
           </div>
 
@@ -499,7 +491,7 @@ const Login: React.FC = () => {
           <form className="w-full space-y-5" onSubmit={onSubmit}>
             {/* Email Input */}
             <div>
-              <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">{t('auth.emailOrPhone')}</label>
+              <label htmlFor="login-identifier" className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">{t('auth.emailOrPhone')}</label>
               <div className="relative flex items-center group">
                 <div className="absolute left-0 top-0 h-full w-12 flex items-center justify-center pointer-events-none">
                   <span className="material-symbols-outlined text-slate-400 text-[20px] leading-none block group-focus-within:text-primary transition-colors">
@@ -507,6 +499,9 @@ const Login: React.FC = () => {
                   </span>
                 </div>
                 <input
+                  id="login-identifier"
+                  name="identifier"
+                  autoComplete="username"
                   className={`w-full pl-12 pr-4 py-4 bg-slate-50 dark:bg-slate-800 border ${errors.identifier ? 'border-red-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-slate-900 dark:text-white`}
                   placeholder={t('auth.emailOrPhone')}
                   type="text"
@@ -521,7 +516,7 @@ const Login: React.FC = () => {
             {/* Password Input */}
             <div>
               <div className="flex justify-between mb-2">
-                <label className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t('auth.password')}</label>
+                <label htmlFor="login-password" className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t('auth.password')}</label>
                 <button type="button" onClick={() => setIsForgotModalOpen(true)} className="text-sm font-semibold text-primary hover:underline">
                   Quên mật khẩu?
                 </button>
@@ -533,6 +528,9 @@ const Login: React.FC = () => {
                   </span>
                 </div>
                 <input
+                  id="login-password"
+                  name="password"
+                  autoComplete="current-password"
                   className={`w-full pl-12 pr-12 py-4 bg-slate-50 dark:bg-slate-800 border ${errors.password ? 'border-red-500' : 'border-slate-200 dark:border-slate-700'} rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-slate-900 dark:text-white`}
                   placeholder={t('auth.password')}
                   type={showPassword ? 'text' : 'password'}
@@ -639,9 +637,9 @@ const Login: React.FC = () => {
                   <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
                   <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                 </svg>
-                <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{socialLoading === 'google' ? 'Đang mở Google...' : 'Continue with Google'}</span>
+                <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{socialLoading === 'google' ? 'Đang mở Google...' : 'Google'}</span>
                 
-                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, opacity: 0.01, cursor: 'pointer', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, opacity: 0, cursor: 'pointer', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <div id="google-login-btn-container" style={{ transform: 'scale(3)', transformOrigin: 'center' }}></div>
                 </div>
               </div>
@@ -656,10 +654,10 @@ const Login: React.FC = () => {
               disabled={authState.loading || socialLoading !== null}
               className="flex items-center justify-center gap-3 h-[48px] px-4 border border-slate-200 dark:border-slate-700 rounded-xl bg-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-60"
             >
-              <svg className="h-5 w-5" fill="#1877F2" viewBox="0 0 24 24">
+              <svg className="h-5 w-5 shrink-0" fill="#1877F2" viewBox="0 0 24 24">
                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.469h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
               </svg>
-              <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{socialLoading === 'facebook' ? 'Đang mở Facebook...' : 'Continue with Facebook'}</span>
+              <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{socialLoading === 'facebook' ? 'Đang mở...' : 'Facebook'}</span>
             </button>
           </div>
 

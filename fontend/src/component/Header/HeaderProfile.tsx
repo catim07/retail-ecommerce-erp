@@ -5,7 +5,7 @@ import { useAppSelector, useAppDispatch } from '../../store';
 import { logout } from '../../slices/authSlice';
 import { resetOrders } from '../../slices/orderSlice';
 import { loadNotifications } from '../../slices/notificationSlice';
-import { selectCurrentBranchItems } from '../../slices/cartSlice';
+import { selectCurrentBranchItems, resetCartState } from '../../slices/cartSlice';
 import UserAvatar from '../../components/UserAvatar/UserAvatar';
 
 const HeaderProfile: React.FC = () => {
@@ -51,23 +51,25 @@ const HeaderProfile: React.FC = () => {
   const handleLogout = () => {
     dispatch(logout());
     dispatch(resetOrders());
+    dispatch(resetCartState());
     setIsOpen(false);
     navigate('/');
   };
 
   if (!isAuthenticated || !user) {
-    const currentPath = encodeURIComponent(location.pathname + location.search);
+    const isAuthPage = location.pathname === '/login' || location.pathname === '/register';
+    const redirectSuffix = isAuthPage ? '' : `?redirect=${encodeURIComponent(location.pathname + location.search)}`;
     return (
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         <Link 
-          to={`/login?redirect=${currentPath}`}
-          className="bg-white/10 hover:bg-white/20 text-white px-4 py-2 rounded-lg text-sm font-bold transition-all border border-white/20"
+          to={`/login${redirectSuffix}`}
+          className="bg-white/15 hover:bg-white/25 text-white px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all border border-white/25 whitespace-nowrap no-underline"
         >
           {t('userMenu.login')}
         </Link>
         <Link 
-          to={`/register?redirect=${currentPath}`}
-          className="bg-[#FFD60A] hover:bg-[#FFC300] text-[#1a1a1a] px-4 py-2 rounded-lg text-sm font-bold transition-all"
+          to={`/register${redirectSuffix}`}
+          className="hidden sm:inline-flex items-center bg-[#FFD60A] hover:bg-[#FFC300] text-[#1a1a1a] px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-bold transition-all whitespace-nowrap no-underline"
         >
           {t('userMenu.register')}
         </Link>

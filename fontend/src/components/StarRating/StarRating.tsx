@@ -21,7 +21,7 @@ const StarRating: React.FC<StarRatingProps> = ({ rating, maxStars = 5 }) => {
               className="absolute top-0 left-0 overflow-hidden select-none"
               style={{ width: `${fillAmount * 100}%` }}
             >
-              <span className="material-symbols-outlined fill-1">star</span>
+              <span className="material-symbols-outlined material-symbols-filled">star</span>
             </div>
           </div>
         );

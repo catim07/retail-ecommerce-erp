@@ -3,6 +3,7 @@
  * for Import Orders and Receiving Orders.
  */
 import jsPDF from 'jspdf';
+import html2canvas from 'html2canvas-pro';
 import {
   Document, Packer, Paragraph, Table, TableRow, TableCell,
   TextRun, HeadingLevel, AlignmentType, WidthType, ShadingType
@@ -20,107 +21,134 @@ const STATUS_LABELS: Record<string, string> = {
 };
 const statusText = (s: string) => STATUS_LABELS[s] || s || '—';
 
-// ─── PDF Export ────────────────────────────────────────
-function addPdfHeader(doc: jsPDF, title: string) {
-  doc.setFontSize(18);
-  doc.setFont('Helvetica', 'bold');
-  doc.text('Retail ERP', 14, 18);
-  doc.setFontSize(9);
-  doc.setFont('Helvetica', 'normal');
-  doc.text('Retail ERP — Modern Supermarket Chain', 14, 24);
-  doc.setDrawColor(220, 53, 69);
-  doc.setLineWidth(0.8);
-  doc.line(14, 28, 196, 28);
-  doc.setFontSize(14);
-  doc.setFont('Helvetica', 'bold');
-  doc.text(title, 14, 38);
-  return 44;
-}
+// ─── PDF Export Helper using html2canvas-pro ───────────────────────
+async function generatePdfFromHtml(htmlContent: string, fileName: string) {
+  const container = document.createElement('div');
+  container.style.position = 'absolute';
+  container.style.left = '-9999px';
+  container.style.top = '-9999px';
+  container.style.width = '800px';
+  container.innerHTML = htmlContent;
+  document.body.appendChild(container);
 
-function addInfoRow(doc: jsPDF, label: string, value: string, x: number, y: number): number {
-  doc.setFontSize(9);
-  doc.setFont('Helvetica', 'bold');
-  doc.text(label + ':', x, y);
-  doc.setFont('Helvetica', 'normal');
-  doc.text(value || '—', x + 42, y);
-  return y + 6;
-}
+  try {
+    // Wait for text and styling rendering
+    await new Promise(resolve => setTimeout(resolve, 150));
 
-function addTableHeader(doc: jsPDF, cols: { label: string; x: number; w: number }[], y: number): number {
-  doc.setFillColor(248, 249, 250);
-  doc.rect(14, y - 4, 182, 7, 'F');
-  doc.setFontSize(8);
-  doc.setFont('Helvetica', 'bold');
-  cols.forEach(col => doc.text(col.label, col.x, y));
-  return y + 8;
-}
+    const canvas = await html2canvas(container, {
+      scale: 2,
+      useCORS: true,
+      logging: false,
+      backgroundColor: '#ffffff'
+    });
 
-function checkNewPage(doc: jsPDF, y: number, margin = 30): number {
-  if (y > 270) {
-    doc.addPage();
-    return margin;
+    const imgData = canvas.toDataURL('image/png');
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    
+    const imgWidth = 210; // A4 width in mm
+    const pageHeight = 295; // A4 height in mm
+    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+    let heightLeft = imgHeight;
+    let position = 0;
+
+    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+    heightLeft -= pageHeight;
+
+    while (heightLeft >= 0) {
+      position = heightLeft - imgHeight;
+      pdf.addPage();
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+    }
+
+    pdf.save(fileName);
+  } finally {
+    document.body.removeChild(container);
   }
-  return y;
 }
 
 // ──────────── IMPORT ORDER PDF ────────────
-export function exportImportOrderPDF(order: any) {
-  const doc = new jsPDF();
-  let y = addPdfHeader(doc, 'DON NHAP HANG / IMPORT ORDER');
-
-  // Info grid
-  y = addInfoRow(doc, 'Ma don', order.order_code || '—', 14, y);
-  y = addInfoRow(doc, 'Nha cung cap', order.supplier_id?.name || '—', 14, y);
-  y = addInfoRow(doc, 'Chi nhanh', typeof order.branch_id === 'object' ? order.branch_id?.name : String(order.branch_id || '—'), 14, y);
-  y = addInfoRow(doc, 'Trang thai', statusText(order.status), 14, y);
-  y = addInfoRow(doc, 'Ngay tao', fmtDateTime(order.createdAt || order.created_at), 14, y);
-  y = addInfoRow(doc, 'Ngay du kien', fmtDate(order.expected_date), 14, y);
-  y = addInfoRow(doc, 'Ghi chu', order.note || '—', 14, y);
-  y += 4;
-
-  // Items table
-  const cols = [
-    { label: '#', x: 14, w: 8 },
-    { label: 'San pham', x: 22, w: 68 },
-    { label: 'SL Dat', x: 92, w: 20 },
-    { label: 'SL Nhan', x: 112, w: 20 },
-    { label: 'Don gia', x: 134, w: 28 },
-    { label: 'Thanh tien', x: 164, w: 32 },
-  ];
-  y = addTableHeader(doc, cols, y);
-
+export async function exportImportOrderPDF(order: any) {
   const items = order.items || [];
-  items.forEach((item: any, idx: number) => {
-    y = checkNewPage(doc, y);
-    doc.setFontSize(8);
-    doc.setFont('Helvetica', 'normal');
-    doc.text(String(idx + 1), 14, y);
-    doc.text(String(item.product_name || item.product_id || '—').substring(0, 35), 22, y);
-    doc.text(String(item.quantity_ordered || 0), 96, y);
-    doc.text(String(item.quantity_received || 0), 116, y);
-    doc.text(fmtCurrency(item.unit_cost || 0), 134, y);
-    doc.text(fmtCurrency((item.quantity_ordered || 0) * (item.unit_cost || 0)), 164, y);
-    y += 5;
-  });
+  const htmlContent = `
+    <div style="padding: 40px; width: 800px; font-family: 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; color: #1e293b; background: white; line-height: 1.5; box-sizing: border-box;">
+      <!-- Header -->
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #dc3545; padding-bottom: 15px; margin-bottom: 25px;">
+        <div>
+          <h1 style="color: #dc3545; margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.5px;">LOTTE MART</h1>
+          <p style="margin: 4px 0 0 0; font-size: 11px; color: #64748b; font-style: italic;">Lotte Mart Vietnam — Modern Supermarket Chain</p>
+        </div>
+        <div style="text-align: right;">
+          <h2 style="margin: 0; font-size: 18px; color: #334155; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Đơn Nhập Hàng / Import Order</h2>
+        </div>
+      </div>
+      
+      <!-- Info Grid -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; font-size: 13px;">
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Mã đơn:</strong> <span style="font-family: monospace; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-weight: 600;">${order.order_code || '—'}</span></div>
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Nhà cung cấp:</strong> <span style="font-weight: 600;">${order.supplier_id?.name || '—'}</span></div>
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Chi nhánh:</strong> <span>${typeof order.branch_id === 'object' ? order.branch_id?.name : String(order.branch_id || '—')}</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Trạng thái:</strong> <span style="background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 9999px; font-weight: 600; font-size: 11px;">${statusText(order.status)}</span></div>
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Ngày tạo:</strong> <span>${fmtDateTime(order.createdAt || order.created_at)}</span></div>
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Ngày dự kiến:</strong> <span>${fmtDate(order.expected_date)}</span></div>
+        </div>
+      </div>
 
-  // Total
-  y += 4;
-  doc.setDrawColor(200, 200, 200);
-  doc.line(14, y - 2, 196, y - 2);
-  doc.setFontSize(10);
-  doc.setFont('Helvetica', 'bold');
-  doc.text('TONG CONG:', 134, y + 4);
-  doc.text(fmtCurrency(order.total_amount || 0), 164, y + 4);
+      <!-- Note -->
+      ${order.note ? `
+      <div style="background: #f8fafc; border-left: 4px solid #cbd5e1; padding: 12px; margin-bottom: 25px; font-size: 13px; border-radius: 0 4px 4px 0;">
+        <strong style="color: #475569; display: block; margin-bottom: 4px;">Ghi chú:</strong>
+        <span style="color: #334155;">${order.note}</span>
+      </div>
+      ` : ''}
 
-  // Footer
-  y += 20;
-  y = checkNewPage(doc, y);
-  doc.setFontSize(8);
-  doc.setFont('Helvetica', 'normal');
-  doc.text(`Xuat boi he thong Retail ERP — ${fmtDateTime(new Date())}`, 14, y);
+      <!-- Items Table -->
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 12px; text-align: left;">
+        <thead>
+          <tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1; color: #475569;">
+            <th style="padding: 10px 8px; width: 40px; font-weight: 700;">#</th>
+            <th style="padding: 10px 8px; font-weight: 700;">Sản phẩm</th>
+            <th style="padding: 10px 8px; width: 80px; text-align: center; font-weight: 700;">SL Đặt</th>
+            <th style="padding: 10px 8px; width: 80px; text-align: center; font-weight: 700;">SL Nhận</th>
+            <th style="padding: 10px 8px; width: 120px; text-align: right; font-weight: 700;">Đơn giá</th>
+            <th style="padding: 10px 8px; width: 130px; text-align: right; font-weight: 700;">Thành tiền</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map((item: any, idx: number) => `
+          <tr style="border-bottom: 1px solid #e2e8f0; color: #334155;">
+            <td style="padding: 10px 8px;">${idx + 1}</td>
+            <td style="padding: 10px 8px; font-weight: 500; word-break: break-all;">${item.product_name || item.product_id || '—'}</td>
+            <td style="padding: 10px 8px; text-align: center;">${item.quantity_ordered || 0}</td>
+            <td style="padding: 10px 8px; text-align: center;">${item.quantity_received || 0}</td>
+            <td style="padding: 10px 8px; text-align: right;">${fmtCurrency(item.unit_cost || 0)}</td>
+            <td style="padding: 10px 8px; text-align: right; font-weight: 600;">${fmtCurrency((item.quantity_ordered || 0) * (item.unit_cost || 0))}</td>
+          </tr>
+          `).join('')}
+        </tbody>
+      </table>
 
+      <!-- Total Summary -->
+      <div style="display: flex; justify-content: flex-end; margin-bottom: 35px;">
+        <table style="width: 250px; font-size: 13px; border-collapse: collapse;">
+          <tr style="border-top: 2px solid #cbd5e1;">
+            <td style="padding: 10px 0; font-weight: 700; color: #1e293b;">TỔNG CỘNG:</td>
+            <td style="padding: 10px 0; text-align: right; font-weight: 800; color: #dc3545; font-size: 15px;">${fmtCurrency(order.total_amount || 0)}</td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Footer -->
+      <div style="border-top: 1px solid #e2e8f0; padding-top: 15px; text-align: center; font-size: 11px; color: #94a3b8; font-style: italic;">
+        Xuất bởi hệ thống Lotte Mart — ${fmtDateTime(new Date())}
+      </div>
+    </div>
+  `;
   const fileName = `Don_nhap_${order.order_code || 'unknown'}_${new Date().toISOString().split('T')[0]}.pdf`;
-  doc.save(fileName);
+  await generatePdfFromHtml(htmlContent, fileName);
   return fileName;
 }
 
@@ -157,8 +185,8 @@ export async function exportImportOrderWord(order: any) {
     sections: [{
       properties: {},
       children: [
-        new Paragraph({ children: [new TextRun({ text: 'Retail ERP', bold: true, size: 36, font: 'Calibri', color: 'DC3545' })] }),
-        new Paragraph({ children: [new TextRun({ text: 'Retail ERP — Modern Supermarket Chain', size: 18, font: 'Calibri', italics: true, color: '666666' })] }),
+        new Paragraph({ children: [new TextRun({ text: 'LOTTE MART', bold: true, size: 36, font: 'Calibri', color: 'DC3545' })] }),
+        new Paragraph({ children: [new TextRun({ text: 'Lotte Mart Vietnam — Modern Supermarket Chain', size: 18, font: 'Calibri', italics: true, color: '666666' })] }),
         new Paragraph({ text: '' }),
         new Paragraph({ text: 'DON NHAP HANG / IMPORT ORDER', heading: HeadingLevel.HEADING_1 }),
         new Paragraph({ text: '' }),
@@ -195,7 +223,7 @@ export async function exportImportOrderWord(order: any) {
         }),
         new Paragraph({ text: '' }),
         new Paragraph({
-          children: [new TextRun({ text: `Xuat boi he thong Retail ERP — ${fmtDateTime(new Date())}`, size: 16, font: 'Calibri', color: '999999', italics: true })],
+          children: [new TextRun({ text: `Xuat boi he thong Lotte Mart — ${fmtDateTime(new Date())}`, size: 16, font: 'Calibri', color: '999999', italics: true })],
         }),
       ],
     }],
@@ -208,61 +236,90 @@ export async function exportImportOrderWord(order: any) {
 }
 
 // ──────────── IMPORT RECEIPT PDF ────────────
-export function exportImportReceiptPDF(receipt: any) {
-  const doc = new jsPDF();
-  let y = addPdfHeader(doc, 'PHIEU NHAN HANG / GOODS RECEIPT');
-
-  y = addInfoRow(doc, 'Ma phieu', receipt.receipt_code || '—', 14, y);
-  y = addInfoRow(doc, 'Don nhap lien quan', receipt.import_order_id?.order_code || '—', 14, y);
-  y = addInfoRow(doc, 'Nha cung cap', receipt.supplier_id?.name || '—', 14, y);
-  y = addInfoRow(doc, 'Chi nhanh', typeof receipt.branch_id === 'object' ? receipt.branch_id?.name : String(receipt.branch_id || '—'), 14, y);
-  y = addInfoRow(doc, 'Trang thai', statusText(receipt.status), 14, y);
-  y = addInfoRow(doc, 'Ngay nhan', fmtDate(receipt.received_date), 14, y);
-  y = addInfoRow(doc, 'Ghi chu', receipt.note || '—', 14, y);
-  y += 4;
-
-  const cols = [
-    { label: '#', x: 14, w: 8 },
-    { label: 'San pham', x: 22, w: 60 },
-    { label: 'SL Nhan', x: 84, w: 18 },
-    { label: 'Don gia', x: 104, w: 28 },
-    { label: 'Thanh tien', x: 134, w: 28 },
-    { label: 'Lo SX', x: 164, w: 18 },
-    { label: 'HSD', x: 182, w: 14 },
-  ];
-  y = addTableHeader(doc, cols, y);
-
+export async function exportImportReceiptPDF(receipt: any) {
   const items = receipt.items || [];
-  items.forEach((item: any, idx: number) => {
-    y = checkNewPage(doc, y);
-    doc.setFontSize(8);
-    doc.setFont('Helvetica', 'normal');
-    doc.text(String(idx + 1), 14, y);
-    doc.text(String(item.product_name || item.product_id || '—').substring(0, 30), 22, y);
-    doc.text(String(item.quantity_received || 0), 88, y);
-    doc.text(fmtCurrency(item.unit_cost || 0), 104, y);
-    doc.text(fmtCurrency((item.quantity_received || 0) * (item.unit_cost || 0)), 134, y);
-    doc.text(String(item.batch_code || '—').substring(0, 12), 164, y);
-    doc.text(item.expiry_date ? fmtDate(item.expiry_date).substring(0, 10) : '—', 182, y);
-    y += 5;
-  });
+  const htmlContent = `
+    <div style="padding: 40px; width: 800px; font-family: 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; color: #1e293b; background: white; line-height: 1.5; box-sizing: border-box;">
+      <!-- Header -->
+      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #dc3545; padding-bottom: 15px; margin-bottom: 25px;">
+        <div>
+          <h1 style="color: #dc3545; margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.5px;">LOTTE MART</h1>
+          <p style="margin: 4px 0 0 0; font-size: 11px; color: #64748b; font-style: italic;">Lotte Mart Vietnam — Modern Supermarket Chain</p>
+        </div>
+        <div style="text-align: right;">
+          <h2 style="margin: 0; font-size: 18px; color: #334155; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Phiếu Nhận Hàng / Goods Receipt</h2>
+        </div>
+      </div>
+      
+      <!-- Info Grid -->
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; font-size: 13px;">
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <div><strong style="color: #475569; width: 150px; display: inline-block;">Mã phiếu:</strong> <span style="font-family: monospace; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-weight: 600;">${receipt.receipt_code || '—'}</span></div>
+          <div><strong style="color: #475569; width: 150px; display: inline-block;">Đơn nhập liên quan:</strong> <span style="font-family: monospace; background: #f1f5f9; padding: 2px 6px; border-radius: 4px;">${receipt.import_order_id?.order_code || '—'}</span></div>
+          <div><strong style="color: #475569; width: 150px; display: inline-block;">Nhà cung cấp:</strong> <span style="font-weight: 600;">${receipt.supplier_id?.name || '—'}</span></div>
+          <div><strong style="color: #475569; width: 150px; display: inline-block;">Chi nhánh:</strong> <span>${typeof receipt.branch_id === 'object' ? receipt.branch_id?.name : String(receipt.branch_id || '—')}</span></div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Trạng thái:</strong> <span style="background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 9999px; font-weight: 600; font-size: 11px;">${statusText(receipt.status)}</span></div>
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Ngày nhận:</strong> <span>${fmtDate(receipt.received_date)}</span></div>
+          <div><strong style="color: #475569; width: 110px; display: inline-block;">Người nhận:</strong> <span>${receipt.received_by?.full_name || receipt.received_by || '—'}</span></div>
+        </div>
+      </div>
 
-  y += 4;
-  doc.setDrawColor(200, 200, 200);
-  doc.line(14, y - 2, 196, y - 2);
-  doc.setFontSize(10);
-  doc.setFont('Helvetica', 'bold');
-  doc.text('TONG CONG:', 134, y + 4);
-  doc.text(fmtCurrency(receipt.total_amount || 0), 164, y + 4);
+      <!-- Note -->
+      ${receipt.note ? `
+      <div style="background: #f8fafc; border-left: 4px solid #cbd5e1; padding: 12px; margin-bottom: 25px; font-size: 13px; border-radius: 0 4px 4px 0;">
+        <strong style="color: #475569; display: block; margin-bottom: 4px;">Ghi chú:</strong>
+        <span style="color: #334155;">${receipt.note}</span>
+      </div>
+      ` : ''}
 
-  y += 20;
-  y = checkNewPage(doc, y);
-  doc.setFontSize(8);
-  doc.setFont('Helvetica', 'normal');
-  doc.text(`Xuat boi he thong Retail ERP — ${fmtDateTime(new Date())}`, 14, y);
+      <!-- Items Table -->
+      <table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 12px; text-align: left;">
+        <thead>
+          <tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1; color: #475569;">
+            <th style="padding: 10px 8px; width: 40px; font-weight: 700;">#</th>
+            <th style="padding: 10px 8px; font-weight: 700;">Sản phẩm</th>
+            <th style="padding: 10px 8px; width: 80px; text-align: center; font-weight: 700;">SL Nhận</th>
+            <th style="padding: 10px 8px; width: 110px; text-align: right; font-weight: 700;">Đơn giá</th>
+            <th style="padding: 10px 8px; width: 110px; text-align: right; font-weight: 700;">Thành tiền</th>
+            <th style="padding: 10px 8px; width: 100px; font-weight: 700;">Lô SX</th>
+            <th style="padding: 10px 8px; width: 90px; font-weight: 700;">HSD</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${items.map((item: any, idx: number) => `
+          <tr style="border-bottom: 1px solid #e2e8f0; color: #334155;">
+            <td style="padding: 10px 8px;">${idx + 1}</td>
+            <td style="padding: 10px 8px; font-weight: 500; word-break: break-all;">${item.product_name || item.product_id || '—'}</td>
+            <td style="padding: 10px 8px; text-align: center;">${item.quantity_received || 0}</td>
+            <td style="padding: 10px 8px; text-align: right;">${fmtCurrency(item.unit_cost || 0)}</td>
+            <td style="padding: 10px 8px; text-align: right; font-weight: 600;">${fmtCurrency((item.quantity_received || 0) * (item.unit_cost || 0))}</td>
+            <td style="padding: 10px 8px; font-family: monospace;">${item.batch_code || '—'}</td>
+            <td style="padding: 10px 8px;">${item.expiry_date ? fmtDate(item.expiry_date) : '—'}</td>
+          </tr>
+          `).join('')}
+        </tbody>
+      </table>
 
+      <!-- Total Summary -->
+      <div style="display: flex; justify-content: flex-end; margin-bottom: 35px;">
+        <table style="width: 250px; font-size: 13px; border-collapse: collapse;">
+          <tr style="border-top: 2px solid #cbd5e1;">
+            <td style="padding: 10px 0; font-weight: 700; color: #1e293b;">TỔNG CỘNG:</td>
+            <td style="padding: 10px 0; text-align: right; font-weight: 800; color: #dc3545; font-size: 15px;">${fmtCurrency(receipt.total_amount || 0)}</td>
+          </tr>
+        </table>
+      </div>
+
+      <!-- Footer -->
+      <div style="border-top: 1px solid #e2e8f0; padding-top: 15px; text-align: center; font-size: 11px; color: #94a3b8; font-style: italic;">
+        Xuất bởi hệ thống Lotte Mart — ${fmtDateTime(new Date())}
+      </div>
+    </div>
+  `;
   const fileName = `Phieu_nhan_${receipt.receipt_code || 'unknown'}_${new Date().toISOString().split('T')[0]}.pdf`;
-  doc.save(fileName);
+  await generatePdfFromHtml(htmlContent, fileName);
   return fileName;
 }
 
@@ -300,8 +357,8 @@ export async function exportImportReceiptWord(receipt: any) {
     sections: [{
       properties: {},
       children: [
-        new Paragraph({ children: [new TextRun({ text: 'Retail ERP', bold: true, size: 36, font: 'Calibri', color: 'DC3545' })] }),
-        new Paragraph({ children: [new TextRun({ text: 'Retail ERP — Modern Supermarket Chain', size: 18, font: 'Calibri', italics: true, color: '666666' })] }),
+        new Paragraph({ children: [new TextRun({ text: 'LOTTE MART', bold: true, size: 36, font: 'Calibri', color: 'DC3545' })] }),
+        new Paragraph({ children: [new TextRun({ text: 'Lotte Mart Vietnam — Modern Supermarket Chain', size: 18, font: 'Calibri', italics: true, color: '666666' })] }),
         new Paragraph({ text: '' }),
         new Paragraph({ text: 'PHIEU NHAN HANG / GOODS RECEIPT', heading: HeadingLevel.HEADING_1 }),
         new Paragraph({ text: '' }),
@@ -339,7 +396,7 @@ export async function exportImportReceiptWord(receipt: any) {
         }),
         new Paragraph({ text: '' }),
         new Paragraph({
-          children: [new TextRun({ text: `Xuat boi he thong Retail ERP — ${fmtDateTime(new Date())}`, size: 16, font: 'Calibri', color: '999999', italics: true })],
+          children: [new TextRun({ text: `Xuat boi he thong Lotte Mart — ${fmtDateTime(new Date())}`, size: 16, font: 'Calibri', color: '999999', italics: true })],
         }),
       ],
     }],

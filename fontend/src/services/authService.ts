@@ -46,9 +46,11 @@ const normalizeAuthResponse = (raw: any): AuthPayload => {
 const saveTokenPair = (token: string, refreshToken?: string) => {
   localStorage.removeItem('lottemart_token');
   localStorage.setItem('lottemart_token', token);
+  localStorage.setItem('accessToken', token);
   if (refreshToken) {
     localStorage.removeItem('lottemart_refresh_token');
     localStorage.setItem('lottemart_refresh_token', refreshToken);
+    localStorage.setItem('refreshToken', refreshToken);
   }
 };
 
@@ -215,19 +217,31 @@ export const authService = {
       currentPassword: currentPass,
       newPassword: newPass,
     });
-    const data = response.data?.data ?? response.data;
+    const body = response.data;
+    const data = body?.data ?? body;
+    const newToken = data?.token || body?.token;
+    const newRefreshToken = data?.refreshToken || body?.refreshToken;
+    if (newToken) {
+      saveTokenPair(newToken, newRefreshToken);
+    }
     return {
-      success: Boolean(data?.success ?? true),
-      message: data?.message,
+      success: Boolean(body?.success ?? data?.success ?? true),
+      message: body?.message || data?.message,
     };
   },
 
   logoutAllDevices: async (_userId: number): Promise<{ success: boolean; message?: string }> => {
     const response = await httpClient.post(endpoints.auth.logoutAll);
-    const data = response.data?.data ?? response.data;
+    const body = response.data;
+    const data = body?.data ?? body;
+    const newToken = data?.token || body?.token;
+    const newRefreshToken = data?.refreshToken || body?.refreshToken;
+    if (newToken) {
+      saveTokenPair(newToken, newRefreshToken);
+    }
     return {
-      success: Boolean(data?.success ?? true),
-      message: data?.message,
+      success: Boolean(body?.success ?? data?.success ?? true),
+      message: body?.message || data?.message,
     };
   },
 

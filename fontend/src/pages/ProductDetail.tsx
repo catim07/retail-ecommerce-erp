@@ -384,7 +384,6 @@ const ProductDetail: React.FC = () => {
     if (viewTrackedKeyRef.current === trackedKey) return;
 
     viewTrackedKeyRef.current = trackedKey;
-    console.log('VIEW PRODUCT:', resolvedProductId);
     saveViewHistory(
       {
         id: resolvedProductId,
@@ -527,7 +526,6 @@ const ProductDetail: React.FC = () => {
         source: 'buy_now' as const,
     };
     
-    console.log('[ProductDetail] handleBuyNow quickBuyItem:', quickBuyItem);
     navigate('/checkout', { state: { isQuickBuy: true, quickBuyItem } });
   };
 
@@ -660,17 +658,24 @@ const ProductDetail: React.FC = () => {
   const increaseQty = () => setQuantity((prev) => clampQuantity(prev + 1, true));
   const decreaseQty = () => setQuantity((prev) => clampQuantity(prev - 1, false));
 
+  const mapPolicyIcon = (rawIcon?: string): string => {
+    const key = String(rawIcon || '').trim().toLowerCase();
+    const map: Record<string, string> = {
+      return: 'assignment_return',
+      returns: 'assignment_return',
+      delivery: 'local_shipping',
+      shipping: 'local_shipping',
+      authentic: 'verified',
+      genuine: 'verified',
+      payment: 'payments',
+      support: 'support_agent',
+      warranty: 'verified_user',
+    };
+    return map[key] || (key && /^[a-z0-9_]+$/.test(key) ? key : 'verified');
+  };
+
   return (
     <>
-      <style>{`
-        @tailwind base;
-        @tailwind utilities;
-        .material-symbols-outlined {
-          font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
-          vertical-align: middle;
-        }
-      `}</style>
-
       <main className="max-w-7xl mx-auto px-4 py-6">
         {/* Breadcrumb */}
         <nav className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 mb-8">
@@ -817,13 +822,13 @@ const ProductDetail: React.FC = () => {
 
               return (
                 <>
-                  <div className="aspect-square rounded-2xl bg-slate-100 dark:bg-slate-800 overflow-hidden group relative shadow-md">
+                  <div className="aspect-square rounded-2xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 overflow-hidden group relative shadow-sm">
                     <img
                       alt={product.name}
                       onError={(e) => {
                         (e.currentTarget as HTMLImageElement).src = fallbackProductImage;
                       }}
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      className="w-full h-full object-contain p-4 transition-transform duration-500 group-hover:scale-105"
                       src={mainImage}
                     />
                     {allImages.length > 1 && (
@@ -1113,47 +1118,53 @@ const ProductDetail: React.FC = () => {
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
+                  type="button"
                   onClick={handleAddToCart}
                   disabled={!canPurchase}
-                  className={`flex-1 py-4 border-2 font-bold rounded-xl flex items-center justify-center gap-2 transition-all ${
+                  className={`py-3.5 px-5 border-2 font-bold rounded-xl flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
                     canPurchase
                       ? 'border-primary text-primary hover:bg-primary/5'
                       : 'border-slate-300 text-slate-400 cursor-not-allowed'
                   }`}
                 >
-                  <span className="material-symbols-outlined">add_shopping_cart</span>
-                  {canPurchase ? t('common.addToCart') : t('common.outOfStock')}
+                  <span className="material-symbols-outlined text-[20px] shrink-0">add_shopping_cart</span>
+                  <span>{canPurchase ? t('common.addToCart') : t('common.outOfStock')}</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleBuyNow}
                   disabled={!canPurchase}
-                  className={`flex-1 py-4 font-bold rounded-xl shadow-xl flex items-center justify-center gap-2 transition-all ${
+                  className={`py-3.5 px-5 font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 whitespace-nowrap transition-all ${
                     canPurchase
                       ? 'bg-primary text-white shadow-primary/20 hover:bg-primary/90'
                       : 'bg-slate-300 text-slate-500 shadow-none cursor-not-allowed'
                   }`}
                 >
-                  <span className="material-symbols-outlined">bolt</span>
-                  {canPurchase ? 'Mua ngay' : 'Chưa thể mua'}
+                  <span className="material-symbols-outlined text-[20px] shrink-0">bolt</span>
+                  <span>{canPurchase ? 'Mua ngay' : 'Chưa thể mua'}</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleToggleWishlist}
                   disabled={isTogglingWishlist}
-                  className={`flex-1 py-4 border-2 font-bold rounded-xl flex items-center justify-center gap-2 transition-all ${
+                  className={`py-3 px-4 border-2 font-bold rounded-xl flex items-center justify-center gap-2 whitespace-nowrap text-sm transition-all ${
                     isWished
                       ? 'border-red-500 bg-red-500 text-white hover:bg-red-600'
-                      : 'border-pink-300 text-pink-700 hover:bg-pink-50'
+                      : 'border-pink-200 text-pink-700 hover:bg-pink-50 dark:border-pink-900 dark:text-pink-300'
                   } ${isTogglingWishlist ? 'opacity-70 cursor-not-allowed' : ''}`}
                 >
-                  <span className="material-symbols-outlined">{isWished ? 'favorite' : 'favorite_border'}</span>
-                  {isWished ? 'Đã yêu thích' : 'Yêu thích'}
+                  <span className={`material-symbols-outlined text-[19px] shrink-0 ${isWished ? 'material-symbols-filled' : ''}`}>
+                    {isWished ? 'favorite' : 'favorite_border'}
+                  </span>
+                  <span>{isWished ? 'Đã yêu thích' : 'Yêu thích'}</span>
                 </button>
                 <button
+                  type="button"
                   onClick={handleToggleCompare}
                   disabled={compareDisabled}
-                  className={`flex-1 py-4 border-2 font-bold rounded-xl flex items-center justify-center gap-2 transition-all ${
+                  className={`py-3 px-4 border-2 font-bold rounded-xl flex items-center justify-center gap-2 whitespace-nowrap text-sm transition-all ${
                     isCompared
                       ? 'border-blue-600 bg-blue-600 text-white hover:bg-blue-700'
                       : compareDisabled
@@ -1162,8 +1173,8 @@ const ProductDetail: React.FC = () => {
                   }`}
                   title={compareDisabled ? `Chỉ so sánh tối đa ${compareMaxItems} sản phẩm` : 'Thêm vào danh sách so sánh'}
                 >
-                  <span className="material-symbols-outlined">balance</span>
-                  {isCompared ? 'Đã chọn so sánh' : 'So sánh'}
+                  <span className="material-symbols-outlined text-[19px] shrink-0">balance</span>
+                  <span>{isCompared ? 'Đã chọn so sánh' : 'So sánh'}</span>
                 </button>
               </div>
             </div>
@@ -1362,11 +1373,13 @@ const ProductDetail: React.FC = () => {
             <h3 className="font-bold text-lg mb-4 text-slate-800 dark:text-slate-100">Chính sách mua hàng</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
               {policies.map((pol: any, idx: number) => (
-                <div key={idx} className="flex gap-3">
-                  <span className="material-symbols-outlined text-primary">{pol.icon || 'verified'}</span>
+                <div key={idx} className="flex items-start gap-3">
+                  <span className="material-symbols-outlined text-primary text-[24px] shrink-0 mt-0.5">
+                    {mapPolicyIcon(pol.icon)}
+                  </span>
                   <div>
                     <h4 className="font-bold text-sm text-slate-900 dark:text-slate-100">{pol.title}</h4>
-                    <p className="text-xs text-slate-500">{pol.description}</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{pol.description}</p>
                   </div>
                 </div>
               ))}
@@ -1431,14 +1444,14 @@ const ProductDetail: React.FC = () => {
                     : [];
 
                 // Determine badge color and label for response type
-                let sourceLabel = t('qa.adminResponse', 'Retail ERP');
+                let sourceLabel = t('qa.adminResponse', 'Lotte Mart');
                 let sourceBadgeClass = 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300';
                 
                 if (q.answer_source === 'ai') {
-                  sourceLabel = t('qa.aiResponse', 'Trợ lý AI Retail ERP');
+                  sourceLabel = t('qa.aiResponse', 'Trợ lý AI Lotte Mart');
                   sourceBadgeClass = 'bg-primary/10 text-primary dark:bg-primary/20 dark:text-primary';
                 } else if (q.answer_source === 'mixed') {
-                  sourceLabel = t('qa.mixedResponse', 'Retail ERP & AI');
+                  sourceLabel = t('qa.mixedResponse', 'Lotte Mart & AI');
                   sourceBadgeClass = 'bg-amber-50 text-amber-700 dark:bg-amber-950/20 dark:text-amber-300 border border-amber-200/50';
                 }
 
@@ -1559,18 +1572,21 @@ const ProductDetail: React.FC = () => {
             </Link>
           </div>
           {relatedProducts.length > 0 ? (
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6">
-              {relatedProducts.map((p: any) => (
-                <Link key={p.id || p._id} to={getProductUrl(p)} className="group">
-                  <div className="aspect-square rounded-xl bg-slate-100 dark:bg-slate-800 mb-3 overflow-hidden relative">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-6">
+              {relatedProducts.slice(0, 6).map((p: any) => (
+                <Link key={p.id || p._id} to={getProductUrl(p)} className="group block">
+                  <div className="aspect-square rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 mb-3 overflow-hidden relative">
                     <img
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform"
-                      src={resolveImageUrl(p.images?.[0] || p.thumbnail) || fallbackProductImage}
+                      className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform"
+                      src={resolveImageUrl(p.images?.[0] || p.thumbnail || p.image) || fallbackProductImage}
                       alt={p.name}
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = fallbackProductImage;
+                      }}
                     />
                   </div>
-                  <h4 className="text-sm font-bold line-clamp-2 mb-2">{p.name}</h4>
-                  <span className="text-primary font-black">
+                  <h4 className="text-sm font-bold line-clamp-2 mb-1.5 text-slate-800 dark:text-slate-100 group-hover:text-primary transition-colors">{p.name}</h4>
+                  <span className="text-primary font-black text-sm">
                     {(p.price || p.original_price || p.min_price || 0) > 0 ? `${(p.price || p.original_price || p.min_price || 0).toLocaleString('vi-VN')}₫` : 'Liên hệ'}
                   </span>
                 </Link>
@@ -1587,18 +1603,21 @@ const ProductDetail: React.FC = () => {
             <div className="flex items-center justify-between mb-8">
               <h3 className="text-2xl font-extrabold">Khách hàng thường mua cùng</h3>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-6">
-              {boughtTogetherProducts.map((p: any) => (
-                <Link key={p.id || p._id} to={getProductUrl(p)} className="group">
-                  <div className="aspect-square rounded-xl bg-slate-100 dark:bg-slate-800 mb-3 overflow-hidden relative">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-6">
+              {boughtTogetherProducts.slice(0, 6).map((p: any) => (
+                <Link key={p.id || p._id} to={getProductUrl(p)} className="group block">
+                  <div className="aspect-square rounded-xl bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 mb-3 overflow-hidden relative">
                     <img
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform"
-                      src={resolveImageUrl(p.images?.[0] || p.thumbnail) || fallbackProductImage}
+                      className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform"
+                      src={resolveImageUrl(p.images?.[0] || p.thumbnail || p.image) || fallbackProductImage}
                       alt={p.name}
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).src = fallbackProductImage;
+                      }}
                     />
                   </div>
-                  <h4 className="text-sm font-bold line-clamp-2 mb-2">{p.name}</h4>
-                  <span className="text-primary font-black">
+                  <h4 className="text-sm font-bold line-clamp-2 mb-1.5 text-slate-800 dark:text-slate-100 group-hover:text-primary transition-colors">{p.name}</h4>
+                  <span className="text-primary font-black text-sm">
                     {(p.price || p.original_price || p.min_price || 0) > 0 ? `${(p.price || p.original_price || p.min_price || 0).toLocaleString('vi-VN')}₫` : 'Liên hệ'}
                   </span>
                 </Link>

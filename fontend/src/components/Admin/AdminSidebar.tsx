@@ -3,6 +3,12 @@ import { NavLink } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppSelector } from '../../store';
 import { hasPermission, isSuperAdmin } from '../../admin/utils/permission';
+import BrandLogo from '../BrandLogo';
+
+interface AdminSidebarProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+}
 
 type MenuItem = {
   to: string;
@@ -47,7 +53,7 @@ const menuItems: MenuItem[] = [
   { to: '/admin/returns', icon: 'assignment_return', labelKey: 'sidebar.returns', fallbackLabel: 'Yêu cầu đổi trả', permission: 'returns.read', section: 'CSKH & Trải nghiệm' },
 ];
 
-const AdminSidebar: React.FC = () => {
+const AdminSidebar: React.FC<AdminSidebarProps> = ({ isOpen = false, onClose }) => {
   const { t } = useTranslation();
   const admin = useAppSelector((s) => s.adminAuth.admin);
   const profileName = admin?.name || admin?.full_name || admin?.username || 'Admin';
@@ -73,79 +79,90 @@ const AdminSidebar: React.FC = () => {
   const roleBadge = isSuperAdmin(admin) ? 'Super Admin' : String(roleLabel).replace(/_/g, ' ');
 
   return (
-    <aside className="h-screen w-64 fixed left-0 top-0 overflow-y-auto bg-slate-900 dark:bg-slate-950 border-r border-slate-800 dark:border-slate-800 shadow-2xl flex flex-col py-6 z-50">
-      <div className="px-6 mb-10 flex items-center gap-3">
-        {settings?.brand_logo_url ? (
-          <img
-            src={settings.brand_logo_url}
-            alt="Logo"
-            className="w-9 h-9 object-contain rounded-full bg-white p-0.5 shadow-md flex-shrink-0"
+    <>
+      {isOpen && (
+        <div
+          className="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-40 lg:hidden"
+          onClick={onClose}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`h-screen w-64 fixed left-0 top-0 overflow-y-auto bg-slate-900 dark:bg-slate-950 border-r border-slate-800 dark:border-slate-800 shadow-2xl flex flex-col py-6 z-50 transform transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="px-5 mb-8 flex items-center justify-between gap-2">
+          <BrandLogo
+            logoUrl={settings?.brand_logo_url}
+            brandName={settings?.brand_name || 'LOTTE Mart'}
+            subtitle={settings?.system_name || 'Admin Portal'}
+            variant="onDark"
+            size="md"
           />
-        ) : (
-          <div className="w-9 h-9 rounded-full bg-red-600 flex items-center justify-center text-white font-black text-sm flex-shrink-0 shadow-md">
-            L
-          </div>
-        )}
-        <div className="min-w-0">
-          <h1 className="text-md font-black text-white tracking-tight uppercase truncate">
-            {settings?.brand_name || 'Retail ERP'}
-          </h1>
-          <p className="text-[9px] text-slate-500 font-bold tracking-widest uppercase mt-0.5 truncate">
-            {settings?.system_name || 'Master Admin Portal'}
-          </p>
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng menu"
+              className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            >
+              <span className="material-symbols-outlined text-xl">close</span>
+            </button>
+          )}
         </div>
-      </div>
 
-      <nav className="flex-1 space-y-1">
-        {baseItems.map((item) => (
-          <NavLink key={item.to} to={item.to} className={menuClass}>
-            <span className="material-symbols-outlined">{item.icon}</span>
-            <span className="font-medium">{t(item.labelKey, item.fallbackLabel)}</span>
-          </NavLink>
-        ))}
+        <nav className="flex-1 space-y-1">
+          {baseItems.map((item) => (
+            <NavLink key={item.to} to={item.to} onClick={onClose} className={menuClass}>
+              <span className="material-symbols-outlined">{item.icon}</span>
+              <span className="font-medium">{t(item.labelKey, item.fallbackLabel)}</span>
+            </NavLink>
+          ))}
 
-        {enterpriseItems.length > 0 && (
-          <div className="pt-4 mt-2 border-t border-slate-800">
-            <p className="px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">{t('sidebar.sectionEnterprise', 'Enterprise Inventory')}</p>
-            {enterpriseItems.map((item) => (
-              <NavLink key={item.to} to={item.to} className={menuClass}>
-                <span className="material-symbols-outlined">{item.icon}</span>
-                <span className="font-medium">{t(item.labelKey, item.fallbackLabel)}</span>
-              </NavLink>
-            ))}
-          </div>
-        )}
+          {enterpriseItems.length > 0 && (
+            <div className="pt-4 mt-2 border-t border-slate-800">
+              <p className="px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">{t('sidebar.sectionEnterprise', 'Enterprise Inventory')}</p>
+              {enterpriseItems.map((item) => (
+                <NavLink key={item.to} to={item.to} onClick={onClose} className={menuClass}>
+                  <span className="material-symbols-outlined">{item.icon}</span>
+                  <span className="font-medium">{t(item.labelKey, item.fallbackLabel)}</span>
+                </NavLink>
+              ))}
+            </div>
+          )}
 
-        {cskhItems.length > 0 && (
-          <div className="pt-4 mt-2 border-t border-slate-800">
-            <p className="px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">{t('sidebar.sectionCSKH', 'CSKH & Trải nghiệm')}</p>
-            {cskhItems.map((item) => (
-              <NavLink key={item.to} to={item.to} className={menuClass}>
-                <span className="material-symbols-outlined">{item.icon}</span>
-                <span className="font-medium">{t(item.labelKey, item.fallbackLabel)}</span>
-              </NavLink>
-            ))}
-          </div>
-        )}
-      </nav>
+          {cskhItems.length > 0 && (
+            <div className="pt-4 mt-2 border-t border-slate-800">
+              <p className="px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-2">{t('sidebar.sectionCSKH', 'CSKH & Trải nghiệm')}</p>
+              {cskhItems.map((item) => (
+                <NavLink key={item.to} to={item.to} onClick={onClose} className={menuClass}>
+                  <span className="material-symbols-outlined">{item.icon}</span>
+                  <span className="font-medium">{t(item.labelKey, item.fallbackLabel)}</span>
+                </NavLink>
+              ))}
+            </div>
+          )}
+        </nav>
 
-      <div className="px-6 mt-auto pt-6 border-t border-slate-800">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-9 h-9 rounded-full bg-gradient-to-br from-red-500 to-red-700 flex items-center justify-center text-white font-bold text-xs">
-            {String(profileName).charAt(0).toUpperCase()}
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs font-bold text-white truncate">{profileName}</p>
-            <p className="text-[10px] text-slate-500 truncate">{admin?.email}</p>
-            <span className={`inline-block mt-0.5 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${
-              isSuperAdmin(admin) ? 'bg-red-600/20 text-red-400' : 'bg-slate-700/50 text-slate-400'
-            }`}>
-              {roleBadge}
-            </span>
+        <div className="px-6 mt-auto pt-6 border-t border-slate-800">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="w-9 h-9 rounded-full bg-gradient-to-br from-red-500 to-red-700 flex items-center justify-center text-white font-bold text-xs shrink-0">
+              {String(profileName).charAt(0).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-white truncate">{profileName}</p>
+              <p className="text-[10px] text-slate-500 truncate">{admin?.email}</p>
+              <span className={`inline-block mt-0.5 text-[9px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded ${
+                isSuperAdmin(admin) ? 'bg-red-600/20 text-red-400' : 'bg-slate-700/50 text-slate-400'
+              }`}>
+                {roleBadge}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
-    </aside>
+      </aside>
+    </>
   );
 };
 

@@ -120,35 +120,52 @@ const Cart: React.FC = () => {
     }
   }
 
-  const total = promoData ? toSafeNumber(promoData.total, subtotal + shippingFee - discount) : (subtotal + shippingFee - discount);
+  const rawTotal = promoData ? toSafeNumber(promoData.total, subtotal + shippingFee - discount) : (subtotal + shippingFee - discount);
+  const total = Math.max(0, rawTotal);
 
   useEffect(() => {
     if (!currentBranchId || items.length === 0) {
       setPromoData(null);
+      setPromoLoading(false);
       return;
     }
+    let cancelled = false;
+    const controller = new AbortController();
     const fetchPromo = async () => {
       setPromoLoading(true);
-      const mappedItems = items.map(i => ({
-        _id: (i as any)._id,
-        branch_product_id: i.branch_product_id,
-        product_id: (i as any).branchProduct?.product?._id || (i as any).branchProduct?.product?.id,
-        category_id: (i as any).branchProduct?.product?.category_id,
-        quantity: toSafeQuantity(i.quantity),
-        price: toSafeNumber(i.unit_price ?? i.price, 0),
-        name: (i as any).branchProduct?.product?.name || (i as any).product_name
-      }));
-      const res = await promotionService.calculateCheckoutTotals(
-        mappedItems,
-        currentBranchId, 
-        appliedCoupon?.code || couponCode
-      );
-      if (res.success) {
-        setPromoData(res.data);
+      try {
+        const mappedItems = items.map(i => ({
+          _id: (i as any)._id,
+          branch_product_id: i.branch_product_id,
+          product_id: (i as any).branchProduct?.product?._id || (i as any).branchProduct?.product?.id,
+          category_id: (i as any).branchProduct?.product?.category_id,
+          quantity: toSafeQuantity(i.quantity),
+          price: toSafeNumber(i.unit_price ?? i.price, 0),
+          name: (i as any).branchProduct?.product?.name || (i as any).product_name
+        }));
+        const res = await promotionService.calculateCheckoutTotals(
+          mappedItems,
+          currentBranchId, 
+          appliedCoupon?.code || couponCode
+        );
+        if (!cancelled && !controller.signal.aborted && res?.success) {
+          setPromoData(res.data);
+        }
+      } catch (err) {
+        if (!cancelled && !controller.signal.aborted) {
+          console.error('[Cart] Failed to calculate promo totals:', err);
+        }
+      } finally {
+        if (!cancelled && !controller.signal.aborted) {
+          setPromoLoading(false);
+        }
       }
-      setPromoLoading(false);
     };
     fetchPromo();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [items, currentBranchId, appliedCoupon]);
 
   useEffect(() => {
@@ -187,7 +204,7 @@ const Cart: React.FC = () => {
     setCouponError('');
   };
 
-  const handleUpdateQuantity = (branchProductId: string, newQuantity: number, maxStock?: number, maxLimit?: number) => {
+  const handleUpdateQuantity = async (branchProductId: string, newQuantity: number, maxStock?: number, maxLimit?: number) => {
     if (!Number.isFinite(newQuantity)) {
       toast.warning(t('cart.invalidQuantity', 'Số lượng không hợp lệ'));
       return;
@@ -208,11 +225,16 @@ const Cart: React.FC = () => {
       }
     }
     
-    dispatch(updateCartItemAsync({
-      branch_product_id: branchProductId,
-      quantity: safeQuantity,
-      branch_id: currentBranchId,
-    }));
+    try {
+      await dispatch(updateCartItemAsync({
+        branch_product_id: branchProductId,
+        quantity: safeQuantity,
+        branch_id: currentBranchId,
+      })).unwrap();
+    } catch (err: any) {
+      const msg = typeof err === 'string' ? err : (err?.message || 'Không thể cập nhật số lượng sản phẩm');
+      toast.error(msg);
+    }
   };
 
   const handleRemoveItem = (branchProductId: string) => {
@@ -239,7 +261,7 @@ const Cart: React.FC = () => {
 
   if (!isAuthenticated) {
     return (
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-background-light dark:bg-background-dark font-display">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-slate-50 dark:bg-slate-950 font-display">
         <span className="material-symbols-outlined text-6xl text-slate-300 mb-4">shopping_cart</span>
         <h2 className="text-2xl font-bold mb-4">{t('auth.login')}</h2>
         <p className="text-slate-500 mb-8">{t('cart.emptyText')}</p>
@@ -252,7 +274,7 @@ const Cart: React.FC = () => {
 
   if (status === 'loading') {
     return (
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-background-light dark:bg-background-dark font-display">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-slate-50 dark:bg-slate-950 font-display">
         <span className="material-symbols-outlined text-6xl text-primary mb-4 animate-spin">progress_activity</span>
         <h2 className="text-2xl font-bold mb-4">{t('cart.loading')}</h2>
         <p className="text-slate-500">Vui lòng chờ trong giây lát...</p>
@@ -262,7 +284,7 @@ const Cart: React.FC = () => {
 
   if (!currentBranchId) {
     return (
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-background-light dark:bg-background-dark font-display">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-slate-50 dark:bg-slate-950 font-display">
         <span className="material-symbols-outlined text-6xl text-slate-300 mb-4">store</span>
         <h2 className="text-2xl font-bold mb-4">Chưa chọn chi nhánh</h2>
         <p className="text-slate-500 mb-8">{t('common.selectBranchFirst')}</p>
@@ -272,7 +294,7 @@ const Cart: React.FC = () => {
 
   if (items.length === 0) {
     return (
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-background-light dark:bg-background-dark font-display">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-slate-50 dark:bg-slate-950 font-display">
         <span className="material-symbols-outlined text-6xl text-slate-300 mb-4">shopping_cart</span>
         <h2 className="text-2xl font-bold mb-4">{t('cart.emptyTitle')}</h2>
         <p className="text-slate-500 mb-8">{t('cart.emptyText')}</p>
@@ -284,7 +306,7 @@ const Cart: React.FC = () => {
   }
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 font-display">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-display">
       <div className="flex flex-col lg:flex-row gap-8">
         {/* Cart Items List */}
         <div className="flex-1 space-y-6">

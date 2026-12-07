@@ -35,7 +35,7 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children }) => {
       !currentPath.includes('redirect=');
 
     const loginTarget = shouldAddRedirect
-      ? `/login?redirect=${encodeURIComponent(location.pathname)}`
+      ? `/login?redirect=${encodeURIComponent(currentPath)}`
       : '/login';
 
     return <Navigate to={loginTarget} replace />;

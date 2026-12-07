@@ -41,7 +41,7 @@ const LOCAL_DICT: Record<string, Record<string, string>> = {
     systemWide: "Toàn hệ thống",
     atYourBranch: "Tại chi nhánh của bạn",
     noFlashDeals: "Không có khuyến mãi giờ vàng tại chi nhánh này hôm nay",
-    switchBranchTip: "Hãy thử chuyển đổi sang chi nhánh khác hoặc xem khuyến mãi toàn hệ thống để không bỏ lỡ các ưu đãi cực khủng từ Retail ERP.",
+    switchBranchTip: "Hãy thử chuyển đổi sang chi nhánh khác hoặc xem khuyến mãi toàn hệ thống để không bỏ lỡ các ưu đãi cực khủng từ Lotte Mart.",
     copyError: "Lỗi sao chép mã. Vui lòng thử lại.",
     minOrderLabel: "Đơn tối thiểu:",
     codeLabel: "Mã:"
@@ -143,6 +143,14 @@ const Home: React.FC = () => {
 
   const { currentBranchId, availableProducts, filterBanners } = useBranchData();
 
+  useEffect(() => {
+    setMainBannerError(false);
+    setSideBanner1Error(false);
+    setSideBanner2Error(false);
+  }, [banners, currentBranchId]);
+
+  const stripHtmlTags = (text?: string) => String(text || '').replace(/<[^>]*>/g, '').trim();
+
   const activeLang = i18n.language || 'vi';
   const lang = activeLang.startsWith('en') ? 'en' : activeLang.startsWith('ja') ? 'ja' : 'vi';
 
@@ -214,7 +222,7 @@ const Home: React.FC = () => {
               include_inactive: false,
               is_active: true,
             },
-            { forceRefresh: true, debug: true },
+            { forceRefresh: true },
           ),
         ]);
 
@@ -339,9 +347,13 @@ const Home: React.FC = () => {
   const sideBanner1 = banners[1];
   const sideBanner2 = banners[2];
 
-  const mainBannerUrl = mainBannerError ? fallbackProductImage : resolveImageUrl(mainBanner?.image_url || mainBanner?.image);
-  const sideBanner1Url = sideBanner1Error ? fallbackProductImage : resolveImageUrl(sideBanner1?.image_url || sideBanner1?.image);
-  const sideBanner2Url = sideBanner2Error ? fallbackProductImage : resolveImageUrl(sideBanner2?.image_url || sideBanner2?.image);
+  const mainBannerRaw = mainBanner?.image_url || mainBanner?.image;
+  const sideBanner1Raw = sideBanner1?.image_url || sideBanner1?.image;
+  const sideBanner2Raw = sideBanner2?.image_url || sideBanner2?.image;
+
+  const mainBannerUrl = !mainBannerError && mainBannerRaw ? resolveImageUrl(mainBannerRaw) : '';
+  const sideBanner1Url = !sideBanner1Error && sideBanner1Raw ? resolveImageUrl(sideBanner1Raw) : '';
+  const sideBanner2Url = !sideBanner2Error && sideBanner2Raw ? resolveImageUrl(sideBanner2Raw) : '';
 
   const handleAddToCart = async (item: any, event: React.MouseEvent) => {
     event.preventDefault();
@@ -464,24 +476,23 @@ const Home: React.FC = () => {
                 )}
               </div>
 
-              <div className="relative aspect-square overflow-hidden bg-slate-50 dark:bg-slate-900">
+              <div className="relative aspect-square overflow-hidden bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
                 <img
-                  className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${isOutOfStock ? 'opacity-55' : ''}`}
+                  className={`w-full h-full object-contain p-3 group-hover:scale-105 transition-transform duration-500 ${isOutOfStock ? 'opacity-55' : ''}`}
                   src={imageSrc}
                   alt={item?.name || t('cart.product')}
                   onError={(e) => {
                     (e.currentTarget as HTMLImageElement).src = fallbackProductImage;
                   }}
-                  loading="lazy"
                 />
                 {!isOutOfStock && (
                   <button
                     type="button"
                     onClick={(event) => handleAddToCart(item, event)}
-                    className="absolute bottom-4 right-4 bg-primary text-white w-12 h-12 rounded-2xl shadow-xl shadow-primary/30 flex items-center justify-center transform translate-y-12 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300 hover:scale-110"
-                    aria-label="Add to cart"
+                    className="absolute bottom-3 right-3 bg-[#C1121F] hover:bg-[#9B0E17] text-white w-10 h-10 sm:w-11 sm:h-11 rounded-xl shadow-lg shadow-red-900/20 flex items-center justify-center opacity-100 translate-y-0 sm:opacity-0 sm:translate-y-4 sm:group-hover:translate-y-0 sm:group-hover:opacity-100 transition-all duration-300 hover:scale-105"
+                    aria-label="Thêm vào giỏ hàng"
                   >
-                    <span className="material-symbols-outlined !text-2xl">shopping_cart</span>
+                    <span className="material-symbols-outlined text-[20px]">add_shopping_cart</span>
                   </button>
                 )}
               </div>
@@ -491,9 +502,20 @@ const Home: React.FC = () => {
                   <p className="text-primary font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">{item?.brand || 'Lotte Selection'}</p>
                   <span className="w-1 h-1 rounded-full bg-slate-300 dark:bg-slate-700 shrink-0" />
                   <div className="flex items-center text-amber-400 shrink-0">
-                    <span className="material-symbols-outlined !text-[12px] !fill-1">star</span>
+                    <span className="material-symbols-outlined material-symbols-filled text-[13px]">star</span>
                     <span className="text-slate-500 dark:text-slate-400 text-[10px] font-bold ml-0.5">{safeRating}</span>
                   </div>
+                </div>
+
+                <div className="mb-2">
+                  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+                    isOutOfStock
+                      ? 'bg-red-50 text-red-600 border border-red-100 dark:bg-red-950/20 dark:text-red-400'
+                      : 'bg-emerald-50 text-emerald-700 border border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400'
+                  }`}>
+                    <span className="w-1 h-1 rounded-full bg-current"></span>
+                    {isOutOfStock ? t('common.outOfStock') : `${t('common.stock') || 'Tồn kho'}: ${item?.stock || 0}`}
+                  </span>
                 </div>
 
                 <h3 className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 line-clamp-2 mb-2 sm:mb-3 min-h-[2rem] sm:min-h-[2.5rem] leading-snug sm:leading-relaxed group-hover:text-primary transition-colors">{item?.name}</h3>
@@ -530,56 +552,115 @@ const Home: React.FC = () => {
         {/* Section 1: Hero / Top Banners */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {mainBanner ? (
-            <div className="lg:col-span-2 relative group overflow-hidden rounded-3xl shadow-premium h-[420px] md:h-[480px]">
-              <img
-                src={mainBannerUrl}
-                alt={mainBanner.title || "Main banner"}
-                onError={() => setMainBannerError(true)}
-                className="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 ease-out group-hover:scale-102"
-              />
-              <div className="absolute inset-0 flex flex-col justify-center px-8 md:px-16 bg-gradient-to-r from-black/60 via-black/45 to-transparent z-10">
-                <div style={{ color: mainBanner.text_color || '#ffffff' }}>
-                  <div className="inline-block bg-primary px-3 py-1.5 rounded-full font-black uppercase tracking-widest text-[9px] mb-4 shadow-lg shadow-primary/20">
+            <div className="lg:col-span-2 relative group overflow-hidden rounded-3xl shadow-premium h-[360px] sm:h-[420px] md:h-[460px] bg-gradient-to-br from-[#C1121F] via-[#9B0E17] to-slate-900">
+              {mainBannerUrl && mainBannerUrl !== fallbackProductImage && (
+                <img
+                  src={mainBannerUrl}
+                  alt={stripHtmlTags(mainBanner.title) || "Main banner"}
+                  onError={() => setMainBannerError(true)}
+                  className="absolute inset-0 w-full h-full object-cover transition-transform duration-1000 ease-out group-hover:scale-102"
+                />
+              )}
+              <div className="absolute inset-0 flex flex-col justify-center px-6 sm:px-10 md:px-14 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-slate-950/20 z-10">
+                <div className="text-white max-w-xl">
+                  <div className="inline-flex items-center gap-1.5 bg-[#C1121F] text-white px-3.5 py-1.5 rounded-full font-extrabold uppercase tracking-widest text-[10px] mb-4 shadow-lg">
+                    <span className="material-symbols-outlined text-[14px]">local_offer</span>
                     {t('common.topPromo')}
                   </div>
-                  <h2 className="text-3xl md:text-5xl font-black mb-4 leading-tight tracking-tight drop-shadow-md" dangerouslySetInnerHTML={{ __html: mainBanner.title }} />
-                  <p className="text-sm md:text-base mb-6 max-w-md opacity-90 drop-shadow-sm font-medium leading-relaxed">{mainBanner.description}</p>
-                  <Link to={mainBanner.link || '/promotions'} className="bg-primary hover:bg-rose-700 text-white px-8 py-3.5 rounded-2xl font-black transition-all transform hover:scale-103 shadow-lg shadow-primary/30 inline-flex items-center gap-2 text-sm">
-                    {t('common.viewNow')} <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                  <h2 className="text-2xl sm:text-4xl md:text-5xl font-black mb-3 sm:mb-4 leading-tight tracking-tight drop-shadow-md">
+                    {stripHtmlTags(mainBanner.title)}
+                  </h2>
+                  {mainBanner.description && (
+                    <p className="text-sm md:text-base mb-6 max-w-md text-white/90 drop-shadow-sm font-medium leading-relaxed line-clamp-2">
+                      {mainBanner.description}
+                    </p>
+                  )}
+                  <Link
+                    to={mainBanner.link || '/promotions'}
+                    className="bg-[#C1121F] hover:bg-[#9B0E17] text-white px-7 py-3 rounded-2xl font-extrabold transition-all shadow-lg inline-flex items-center gap-2 text-sm no-underline"
+                  >
+                    {t('common.viewNow')}
+                    <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
                   </Link>
                 </div>
               </div>
             </div>
           ) : (
-            <div className="lg:col-span-2 relative group overflow-hidden rounded-3xl bg-slate-100 dark:bg-slate-800 h-[420px] md:h-[480px] flex items-center justify-center">
-              {loading ? <div className="animate-pulse w-full h-full bg-slate-200 dark:bg-slate-700" /> : <span className="text-slate-400 font-bold">{t('product.noProducts')}</span>}
+            <div className="lg:col-span-2 relative group overflow-hidden rounded-3xl bg-gradient-to-br from-[#C1121F] via-[#9B0E17] to-slate-900 h-[360px] sm:h-[420px] md:h-[460px] flex items-center px-8 md:px-14 text-white">
+              {loading ? (
+                <div className="animate-pulse w-full h-full bg-white/10 rounded-3xl" />
+              ) : (
+                <div className="max-w-lg space-y-4">
+                  <span className="inline-block bg-white/15 px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider">
+                    LOTTE Mart Việt Nam
+                  </span>
+                  <h2 className="text-3xl md:text-5xl font-black leading-tight">
+                    Siêu thị tươi sống mỗi ngày
+                  </h2>
+                  <p className="text-sm text-white/85">
+                    Ưu đãi chính hãng, giao nhanh 45 phút từ chi nhánh gần nhất.
+                  </p>
+                  <Link
+                    to="/products"
+                    className="inline-flex items-center gap-2 bg-white text-[#C1121F] px-6 py-3 rounded-2xl font-black text-sm shadow-lg no-underline"
+                  >
+                    Khám phá ngay
+                    <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
+                  </Link>
+                </div>
+              )}
             </div>
           )}
 
-          <div className="flex flex-col gap-5 justify-between h-[420px] md:h-[480px]">
+          <div className="flex flex-col gap-5 justify-between h-auto lg:h-[460px]">
             {[sideBanner1, sideBanner2].map((banner: any, index) => {
               const bannerUrl = index === 0 ? sideBanner1Url : sideBanner2Url;
               const setError = index === 0 ? setSideBanner1Error : setSideBanner2Error;
 
               return banner ? (
-                <Link key={String(banner.id || index)} to={banner.link || '/promotions'} className="relative h-[200px] md:h-[230px] rounded-3xl overflow-hidden shadow-premium group cursor-pointer block">
-                  <img
-                    src={bannerUrl}
-                    alt={banner.title || "Side banner"}
-                    onError={() => setError(true)}
-                    className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                  />
-                  <div className="absolute inset-0 p-6 flex flex-col justify-end bg-gradient-to-t from-black/75 via-black/30 to-transparent z-10">
-                    <div style={{ color: banner.text_color || '#ffffff' }}>
-                      <span className="font-bold text-[10px] uppercase mb-2 tracking-widest text-primary block">{t('common.collection')}</span>
-                      <h3 className="text-xl md:text-2xl font-black leading-tight drop-shadow" dangerouslySetInnerHTML={{ __html: banner.title }} />
+                <Link
+                  key={String(banner.id || index)}
+                  to={banner.link || '/promotions'}
+                  className="relative h-[190px] lg:h-[220px] rounded-3xl overflow-hidden shadow-premium group cursor-pointer block bg-gradient-to-br from-[#9B0E17] to-slate-900 no-underline"
+                >
+                  {bannerUrl && bannerUrl !== fallbackProductImage && (
+                    <img
+                      src={bannerUrl}
+                      alt={stripHtmlTags(banner.title) || "Side banner"}
+                      onError={() => setError(true)}
+                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                    />
+                  )}
+                  <div className="absolute inset-0 p-6 flex flex-col justify-end bg-gradient-to-t from-slate-950/90 via-slate-950/50 to-slate-950/15 z-10">
+                    <div className="text-white">
+                      <span className="inline-block bg-[#C1121F] text-white font-extrabold text-[10px] uppercase mb-2 px-2.5 py-0.5 rounded-full tracking-widest">
+                        {t('common.collection')}
+                      </span>
+                      <h3 className="text-lg md:text-xl font-black leading-snug drop-shadow line-clamp-2">
+                        {stripHtmlTags(banner.title)}
+                      </h3>
                     </div>
                   </div>
                 </Link>
               ) : (
-                <div key={`empty-banner-${index}`} className="h-[200px] md:h-[230px] rounded-3xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 font-bold shadow-premium">
-                  {loading ? <div className="animate-pulse w-full h-full bg-slate-200 dark:bg-slate-700" /> : t('product.noProducts')}
-                </div>
+                <Link
+                  key={`empty-banner-${index}`}
+                  to="/promotions"
+                  className="h-[190px] lg:h-[220px] rounded-3xl bg-gradient-to-br from-[#C1121F] to-[#7A0B12] p-6 flex flex-col justify-end text-white shadow-premium no-underline"
+                >
+                  {loading ? (
+                    <div className="animate-pulse w-full h-full bg-white/10 rounded-2xl" />
+                  ) : (
+                    <>
+                      <span className="text-[10px] font-extrabold uppercase tracking-widest text-amber-300 mb-1">
+                        LOTTE Mart
+                      </span>
+                      <span className="text-lg font-black">
+                        {index === 0 ? 'Ưu đãi hàng tươi sống' : 'Siêu sale cuối tuần'}
+                      </span>
+                    </>
+                  )}
+                </Link>
               );
             })}
           </div>
@@ -811,7 +892,7 @@ const Home: React.FC = () => {
               return (
                 <div key={coupon.code} className="coupon-card bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-3 sm:gap-4 shadow-sm hover:shadow-md transition-shadow relative">
                   <div className="flex flex-col gap-1 flex-1 min-w-0">
-                    <span className="text-[10px] font-black uppercase text-primary tracking-wider">Retail ERP</span>
+                    <span className="text-[10px] font-black uppercase text-primary tracking-wider">Lotte Mart</span>
                     <h4 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">{lang === 'en' ? coupon.valueEn : lang === 'ja' ? coupon.valueJa : coupon.value}</h4>
                     <p className="text-xs text-slate-500 dark:text-slate-400 font-bold mt-1 line-clamp-1">{desc}</p>
                     <p className="text-[10px] text-slate-400 mt-2 font-medium">
@@ -835,51 +916,44 @@ const Home: React.FC = () => {
           </div>
         </section>
 
-        {/* Section 7: AI Smart Shopping Recommendations */}
-        <section 
-          className="rounded-3xl p-6 sm:p-8 md:p-12 text-white shadow-premium relative overflow-hidden group bg-gradient-to-br from-[#1e1b4b] via-[#3b0764] to-[#500724]"
-        >
-          {/* Decorative Background Blob */}
-          <div className="absolute top-0 right-0 w-48 sm:w-64 h-48 sm:h-64 bg-white/10 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2 group-hover:scale-125 transition-transform duration-1000" />
-          
+        {/* Section 7: Smart Shopping Recommendations */}
+        <section className="rounded-3xl p-6 sm:p-8 md:p-12 text-white shadow-premium relative overflow-hidden bg-gradient-to-br from-[#9B0E17] via-[#7A0B12] to-slate-900 border border-white/10">
           <div className="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-8 md:gap-12">
-            {/* Text content */}
             <div className="max-w-2xl text-center lg:text-left flex-1">
-              <h2 className="text-2xl sm:text-3xl md:text-4xl font-black mb-3 sm:mb-4 flex items-center justify-center lg:justify-start gap-2 sm:gap-3 tracking-tight">
-                <span className="material-symbols-outlined !text-3xl sm:!text-4xl text-[#FFD60A] shrink-0 inline-flex items-center justify-center" style={{ lineHeight: 1 }}>auto_awesome</span>
-                <span>{t('smartShopping.title')}</span>
+              <span className="inline-flex items-center gap-1.5 bg-white/15 text-amber-300 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider mb-3">
+                <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
+                LOTTE Mart Smart Assistant
+              </span>
+              <h2 className="text-2xl sm:text-3xl md:text-4xl font-black mb-3 tracking-tight">
+                {t('smartShopping.title')}
               </h2>
-              <p className="text-sm md:text-base text-white/90 font-medium mb-6 sm:mb-8 leading-relaxed max-w-xl mx-auto lg:mx-0">
+              <p className="text-sm md:text-base text-white/85 font-medium mb-6 leading-relaxed max-w-xl mx-auto lg:mx-0">
                 {t('smartShopping.description')}
               </p>
-              <div className="flex flex-col sm:flex-row flex-wrap gap-4 justify-center lg:justify-start">
-                <Link to="/smart-shopping" className="bg-white hover:bg-slate-50 text-indigo-600 px-6 py-3.5 rounded-2xl font-black shadow-lg shadow-black/10 flex items-center justify-center gap-2 text-sm transition-all duration-300 transform hover:-translate-y-0.5">
-                  <span className="material-symbols-outlined !text-xl inline-flex items-center justify-center" style={{ lineHeight: 1 }}>psychology</span>
+              <div className="flex flex-col sm:flex-row flex-wrap gap-3 justify-center lg:justify-start">
+                <Link
+                  to="/smart-shopping"
+                  className="bg-white hover:bg-slate-100 text-[#9B0E17] px-6 py-3 rounded-2xl font-black shadow-md flex items-center justify-center gap-2 text-sm transition-colors no-underline"
+                >
+                  <span className="material-symbols-outlined text-[20px]">shopping_basket</span>
                   {t('smartShopping.explore')}
                 </Link>
-                <Link to="/smart-shopping?tab=recipe" className="bg-white/10 hover:bg-white/20 text-white border border-white/25 px-6 py-3.5 rounded-2xl font-black flex items-center justify-center gap-2 text-sm transition-all duration-300 transform hover:-translate-y-0.5 backdrop-blur-md">
-                  <span className="material-symbols-outlined !text-xl inline-flex items-center justify-center" style={{ lineHeight: 1 }}>restaurant_menu</span>
+                <Link
+                  to="/smart-shopping?tab=recipe"
+                  className="bg-white/10 hover:bg-white/20 text-white border border-white/25 px-6 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 text-sm transition-colors no-underline"
+                >
+                  <span className="material-symbols-outlined text-[20px]">restaurant_menu</span>
                   {t('smartShopping.buyByRecipe')}
                 </Link>
               </div>
             </div>
-            {/* AI robot icon - decorative */}
-            <div className="relative shrink-0 hidden lg:flex items-center justify-center w-40 h-40">
-              {/* Animated rings */}
-              <div className="absolute w-40 h-40 rounded-full border-2 border-dashed border-white/20 animate-[spin_40s_linear_infinite]" />
-              <div className="absolute w-32 h-32 rounded-full border border-white/10 animate-[spin_20s_linear_infinite_reverse]" />
-              
-              {/* Robot icon */}
-              <span className="material-symbols-outlined !text-5xl text-[#FFD60A] drop-shadow-[0_0_15px_rgba(255,214,10,0.4)] z-10">
-                smart_toy
-              </span>
-              
-              {/* Floating magic_button decoration */}
-              <div className="absolute -top-1 -right-1 bg-gradient-to-r from-pink-500 to-rose-500 p-2 rounded-xl shadow-lg animate-bounce z-20">
-                <span className="material-symbols-outlined !text-lg text-white">
-                  magic_button
-                </span>
-              </div>
+
+            <div className="hidden lg:flex items-center justify-center w-36 h-36 rounded-3xl bg-white/10 border border-white/15 shrink-0">
+              <img
+                src="/logo-mark.png"
+                alt="LOTTE Mart Smart Shopping"
+                className="w-24 h-24 rounded-2xl shadow-lg object-cover"
+              />
             </div>
           </div>
         </section>

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../store';
 import { createOrder } from '../slices/orderSlice';
+import { loadAddresses } from '../slices/addressSlice';
 import { clearCart, selectCurrentBranchItems, loadAllBranchCarts } from '../slices/cartSlice';
 import { verifySession, validateLoyaltyBalance } from '../slices/authSlice';
 import { loadLoyaltyTransactions } from '../slices/loyaltySlice';
@@ -37,8 +38,18 @@ const Payment: React.FC = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { user: currentUser } = useAppSelector(state => state.auth);
-  const { data: addresses } = useAppSelector(state => state.address);
+  const { admin: adminUser } = useAppSelector(state => state.adminAuth);
+  const { data: addresses, status: addressStatus } = useAppSelector(state => state.address);
   const { currentBranch } = useAppSelector(state => state.branch);
+  const currentUserId = currentUser?.id || (currentUser as any)?._id || '';
+  const isAdminUser = Boolean(
+    adminUser ||
+    ['super_admin', 'admin', 'manager', 'staff'].includes(
+      String((currentUser as any)?.role_key || (currentUser as any)?.role || '').toLowerCase()
+    ) ||
+    [1, 2, 4, 5].includes(Number((currentUser as any)?.role_id))
+  );
+  const showSandboxPanel = import.meta.env.DEV && isAdminUser;
 
   // Get checkout details from navigation state or recovered from sessionStorage to prevent refresh state-loss
   const getPersistedState = () => {
@@ -122,10 +133,13 @@ const Payment: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (currentUser?.id) {
+    if (currentUserId) {
       dispatch(loadAllBranchCarts());
+      if (addresses.length === 0 && addressStatus === 'idle') {
+        dispatch(loadAddresses());
+      }
     }
-  }, [currentUser?.id, dispatch]);
+  }, [currentUserId, addresses.length, addressStatus, dispatch]);
 
   useEffect(() => {
     if (currentUser?.id && providers.length > 0) {
@@ -180,7 +194,8 @@ const Payment: React.FC = () => {
     dispatch(loadLoyaltyTransactions() as any);
 
     setPaymentStatus('paid');
-    toast.success("Thanh toán thành công!");
+    const isCodOrder = String(paidOrder?.payment_method || paidOrder?.payment?.method || '').toUpperCase() === 'COD';
+    toast.success(isCodOrder ? "Đặt hàng thành công!" : "Thanh toán thành công!");
 
     const orderId = paidOrder?.id || (paidOrder as any)?._id || '';
     navigate(`/payment/success?order_id=${orderId}`, {
@@ -380,7 +395,7 @@ const Payment: React.FC = () => {
   };
 
   const handleConfirmPayment = async () => {
-    if (!location.state) {
+    if (!location.state && !getPersistedState()) {
       toast.error('Thiếu thông tin đơn hàng. Vui lòng quay lại bước thanh toán.');
       return;
     }
@@ -406,7 +421,13 @@ const Payment: React.FC = () => {
     }
 
     if (!address) {
-      toast.error("Vui lòng chọn địa chỉ giao hàng trước khi thanh toán.");
+      toast.error("Thiếu địa chỉ giao hàng. Vui lòng quay lại bước thanh toán để chọn địa chỉ.");
+      return;
+    }
+
+    const addressFullPreview = [address?.street, address?.ward, address?.district, address?.city].filter(Boolean).join(', ');
+    if (!addressFullPreview) {
+      toast.error("Địa chỉ giao hàng chưa đầy đủ. Vui lòng quay lại bước thanh toán để cập nhật địa chỉ.");
       return;
     }
 
@@ -493,6 +514,10 @@ const Payment: React.FC = () => {
         },
         applied_promotions: promoData?.applied_promotions || promoData?.promotions_applied || [],
         applied_coupon: promoData?.coupon_applied || null,
+        product_voucher_id: promoData?.product_voucher_applied?.id || promoData?.product_voucher_applied?._id || promoData?.product_voucher_id || null,
+        product_voucher_applied: promoData?.product_voucher_applied || null,
+        shipping_voucher_id: promoData?.shipping_voucher_applied?.id || promoData?.shipping_voucher_applied?._id || promoData?.shipping_voucher_id || null,
+        shipping_voucher_applied: promoData?.shipping_voucher_applied || null,
         gift_items: promoData?.gift_items || [],
         status: 'PENDING',
         payment_method: selectedMethodId || 'cod',
@@ -509,53 +534,36 @@ const Payment: React.FC = () => {
           street: address.street || '',
           note: ''
         },
-        items: [
-          ...validCartItems.map((item: any) => {
-            const pItem = promoData?.items?.find((i:any) => i.branch_product_id === item.branch_product_id);
-            const originalPrice = pItem ? pItem.original_price : (item.unit_price ?? item.price ?? 0);
-            const finalPrice = pItem ? pItem.final_price : (item.unit_price ?? item.price ?? 0);
-            const discountAmt = pItem ? pItem.discount_amount : 0;
-            const productId = item.branchProduct?.product?._id || item.branchProduct?.product?.id || item.product_id;
-            const branchProductId = item.branch_product_id || item.branchProduct?.id || item.branchProduct?._id;
-            return {
-              product_id: String(productId),
-              branch_product_id: String(branchProductId),
-              quantity: Number(item.quantity) || 1,
-              price: Number(originalPrice) || 0,
-              unit_price: Number(originalPrice) || 0,
-              original_price: Number(originalPrice) || 0,
-              final_price: Number(finalPrice) || 0,
-              discount: Number(discountAmt) || 0,
-              discount_amount: Number(discountAmt) || 0,
-              product_name: String(item.branchProduct?.product?.name || item.product_name || 'Sản phẩm'),
-              product_image: String(item.branchProduct?.product?.images?.[0] || item.product_image || 'https://via.placeholder.com/150'),
-              is_gift: false
-            };
-          }).filter((line: any) => !!line.product_id && !!line.branch_product_id),
-          ...(Array.isArray(promoData?.gift_items) ? promoData.gift_items : []).map((gift: any) => ({
-             product_id: String(gift.product_id),
-             branch_product_id: String(gift.branch_product_id || gift.product_id),
-             quantity: Number(gift.quantity) || 1,
-             price: 0,
-             unit_price: 0,
-             original_price: Number(gift.price || 0),
-             final_price: 0,
-             discount: Number(gift.price || 0),
-             discount_amount: Number(gift.price || 0),
-             product_name: String(gift.name || 'Quà tặng'),
-             product_image: String(gift.product_image || 'https://cdn-icons-png.flaticon.com/512/324/324065.png'),
-             is_gift: true
-           })).filter((gift: any) => !!gift.product_id && !!gift.branch_product_id)
-        ].map((it: any) => ({ ...it, branch_product_id: it.branch_product_id || it.product_id }))
+        items: validCartItems.map((item: any) => {
+          const pItem = promoData?.items?.find((i: any) => i.branch_product_id === item.branch_product_id);
+          const originalPrice = pItem ? pItem.original_price : (item.unit_price ?? item.price ?? 0);
+          const finalPrice = pItem ? pItem.final_price : (item.unit_price ?? item.price ?? 0);
+          const discountAmt = pItem ? pItem.discount_amount : 0;
+          const productId = item.branchProduct?.product?._id || item.branchProduct?.product?.id || item.product_id;
+          const branchProductId = item.branch_product_id || item.branchProduct?.id || item.branchProduct?._id;
+          return {
+            product_id: String(productId),
+            branch_product_id: String(branchProductId),
+            quantity: Number(item.quantity) || 1,
+            price: Number(originalPrice) || 0,
+            unit_price: Number(originalPrice) || 0,
+            original_price: Number(originalPrice) || 0,
+            final_price: Number(finalPrice) || 0,
+            discount: Number(discountAmt) || 0,
+            discount_amount: Number(discountAmt) || 0,
+            product_name: String(item.branchProduct?.product?.name || item.product_name || 'Sản phẩm'),
+            product_image: String(item.branchProduct?.product?.images?.[0] || item.product_image || ''),
+            is_gift: false
+          };
+        }).filter((line: any) => !!line.product_id && !!line.branch_product_id)
+          .map((it: any) => ({ ...it, branch_product_id: it.branch_product_id || it.product_id }))
       };
 
       if (!orderPayload.order_address || !orderPayload.order_address.full_address) {
-        orderPayload.order_address = {
-          receiver_name: currentUser?.full_name || 'Test User',
-          phone: currentUser?.phone || '0000000000',
-          full_address: 'Default Address',
-          city: '', district: '', ward: '', street: '', note: ''
-        };
+        toast.error('Thiếu thông tin địa chỉ giao hàng hợp lệ. Vui lòng quay lại bước thanh toán để chọn địa chỉ.');
+        setIsProcessing(false);
+        setPaymentStatus('idle');
+        return;
       }
 
       console.log('[Payment] Order payload:', { source: checkoutSource, itemsCount: orderPayload.items.length, total: orderPayload.total_amount });
@@ -574,10 +582,33 @@ const Payment: React.FC = () => {
         return;
       }
 
-      const selectedMethod = savedMethods.find(m => m.id === selectedMethodId);
-      const provider = selectedMethodId === 'cod' ? 'COD' : (selectedMethod?.brand || selectedMethod?.provider || 'BANK_TRANSFER');
+      // COD orders do not open an online payment transaction/timeout session
+      if (selectedMethodId === 'cod') {
+        const codOrder: Order = {
+          ...createdOrder,
+          id: orderId,
+          order_address: createdOrder?.order_address || orderPayload.order_address,
+          branch_id: createdOrder?.branch_id || selectedBranchId,
+          branch_name: (createdOrder as any)?.branch_name || branchName,
+          payment_method: 'cod',
+          payment_status: createdOrder?.payment?.status || 'PENDING',
+          status: createdOrder?.status || 'PENDING',
+          payment: createdOrder?.payment || {
+            method: 'COD',
+            transaction_id: '',
+            status: 'PENDING'
+          },
+          updated_at: new Date().toISOString()
+        } as unknown as Order;
 
-      // Create payment transaction
+        await handleSuccessRedirect(codOrder, null, selectedBranchId);
+        return;
+      }
+
+      const selectedMethod = savedMethods.find(m => m.id === selectedMethodId);
+      const provider = selectedMethod?.brand || selectedMethod?.provider || 'BANK_TRANSFER';
+
+      // Create payment transaction (online methods only)
       let txnData: any = null;
       try {
         txnData = await paymentService.processPayment({
@@ -599,27 +630,6 @@ const Payment: React.FC = () => {
       const isWallet = selectedMethod?.type === 'wallet';
       const isCard = selectedMethod?.type === 'card';
       const orderWithId = { ...createdOrder, id: orderId };
-
-      if (selectedMethodId === 'cod') {
-        const paidOrder: Order = {
-          ...createdOrder,
-          order_address: createdOrder?.order_address || orderPayload.order_address,
-          branch_id: createdOrder?.branch_id || selectedBranchId,
-          branch_name: (createdOrder as any)?.branch_name || branchName,
-          payment_method: selectedMethodId,
-          payment_status: 'PENDING',
-          status: 'CONFIRMED',
-          payment: {
-            method: provider,
-            transaction_id: txnData?.transaction_id || txnData?._id || txnData?.id || '',
-            status: 'PENDING'
-          },
-          updated_at: new Date().toISOString()
-        } as unknown as Order;
-
-        await handleSuccessRedirect(paidOrder, txnData, selectedBranchId);
-        return;
-      }
 
       if (selectedMethodId === 'qr_transfer') {
         const txId = txnData?._id || txnData?.id || txnData?.transaction_id;
@@ -749,14 +759,14 @@ const Payment: React.FC = () => {
   // ============================================================
   if (settings?.maintenance_mode) {
     return (
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-background-light dark:bg-background-dark font-display flex flex-col items-center justify-center min-h-[60vh]">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-slate-50 dark:bg-slate-950 font-display flex flex-col items-center justify-center min-h-[60vh]">
         <div className="bg-gradient-to-br from-amber-50 to-orange-100 dark:from-amber-950/20 dark:to-orange-950/20 p-8 rounded-3xl border border-orange-200 dark:border-orange-900 max-w-lg shadow-xl shadow-orange-500/5">
           <span className="material-symbols-outlined text-6xl text-orange-500 mb-4 animate-bounce">construction</span>
           <h2 className="text-2xl font-black mb-4 text-orange-950 dark:text-orange-300 uppercase tracking-wide">
             {t('common.maintenanceTitle') || 'Hệ Thống Đang Bảo Trì'}
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mb-8 leading-relaxed text-sm">
-            {t('common.maintenanceMessage') || 'Để đảm bảo trải nghiệm tốt nhất và nâng cấp hệ thống, Retail ERP Storefront hiện đang tạm dừng nhận đơn hàng. Chúng tôi sẽ trở lại trong thời gian sớm nhất.'}
+            {t('common.maintenanceMessage') || 'Để đảm bảo trải nghiệm tốt nhất và nâng cấp hệ thống, Lotte Mart Storefront hiện đang tạm dừng nhận đơn hàng. Chúng tôi sẽ trở lại trong thời gian sớm nhất.'}
           </p>
           <button onClick={() => navigate('/home')} className="bg-primary text-white px-8 py-3 rounded-xl font-bold hover:opacity-90 transition-opacity">
             {t('common.backToHome') || 'Về Trang Chủ'}
@@ -846,7 +856,7 @@ const Payment: React.FC = () => {
                 <div className="absolute -right-10 -bottom-10 w-40 h-40 bg-slate-700/10 rounded-full blur-2xl"></div>
                 <div className="flex justify-between items-start">
                   <div>
-                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Retail ERP Enterprise</p>
+                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Lotte Mart Enterprise</p>
                     <h4 className="text-lg font-black italic tracking-tighter mt-1">VISA CARD</h4>
                   </div>
                   <span className="material-symbols-outlined text-3xl opacity-75">contactless</span>
@@ -857,7 +867,7 @@ const Payment: React.FC = () => {
                 <div className="flex justify-between items-end">
                   <div>
                     <p className="text-[8px] text-slate-400 font-bold uppercase tracking-wider">Chủ thẻ</p>
-                    <p className="text-xs font-bold font-mono tracking-wide">{pendingPayment.transaction?.metadata?.holder_name || 'Retail Member'}</p>
+                    <p className="text-xs font-bold font-mono tracking-wide">{pendingPayment.transaction?.metadata?.holder_name || 'LOTTE MEMBER'}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-[8px] text-slate-400 font-bold uppercase tracking-wider">Số tiền</p>
@@ -949,7 +959,7 @@ const Payment: React.FC = () => {
                   </div>
                   <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-700">
                     <span className="text-slate-500 text-sm">{t('payment.accountHolder')}</span>
-                    <span className="font-bold text-sm">{qrData?.accountName || 'CONG TY TNHH Retail ERP VN'}</span>
+                    <span className="font-bold text-sm">{qrData?.accountName || 'CONG TY TNHH LOTTE MART VN'}</span>
                   </div>
                   
                   <div className="flex justify-between items-center py-1 border-b border-slate-100 dark:border-slate-700">
@@ -1002,30 +1012,32 @@ const Payment: React.FC = () => {
             </div>
           )}
 
-          {/* Sandbox Simulation Panel */}
-          <div className="w-full bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 mb-4 text-left">
-            <div className="flex items-center gap-2 mb-2 text-slate-700 dark:text-slate-200 font-bold text-xs uppercase tracking-wider">
-              <span className="material-symbols-outlined text-sm text-slate-500">developer_mode</span>
-              <span>Bảng Giả Lập Sandbox</span>
+          {/* Sandbox Simulation Panel (dev + admin only) */}
+          {showSandboxPanel && (
+            <div className="w-full bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl p-4 mb-4 text-left">
+              <div className="flex items-center gap-2 mb-2 text-slate-700 dark:text-slate-200 font-bold text-xs uppercase tracking-wider">
+                <span className="material-symbols-outlined text-sm text-slate-500">developer_mode</span>
+                <span>Bảng Giả Lập Sandbox</span>
+              </div>
+              <p className="text-slate-500 text-[10px] mb-3">Mô phỏng phản hồi từ ngân hàng hoặc cổng thanh toán quốc tế trong môi trường phát triển.</p>
+              <div className="flex gap-2">
+                <button
+                  disabled={isSimulating}
+                  onClick={() => handleSandboxSimulation('COMPLETED')}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2 rounded text-xs transition"
+                >
+                  Simulate Success
+                </button>
+                <button
+                  disabled={isSimulating}
+                  onClick={() => handleSandboxSimulation('FAILED')}
+                  className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-bold py-2 rounded text-xs transition"
+                >
+                  Simulate Failure
+                </button>
+              </div>
             </div>
-            <p className="text-slate-500 text-[10px] mb-3">Mô phỏng phản hồi từ ngân hàng hoặc cổng thanh toán quốc tế trong môi trường phát triển.</p>
-            <div className="flex gap-2">
-              <button
-                disabled={isSimulating}
-                onClick={() => handleSandboxSimulation('COMPLETED')}
-                className="flex-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold py-2 rounded text-xs transition"
-              >
-                Simulate Success
-              </button>
-              <button
-                disabled={isSimulating}
-                onClick={() => handleSandboxSimulation('FAILED')}
-                className="flex-1 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-bold py-2 rounded text-xs transition"
-              >
-                Simulate Failure
-              </button>
-            </div>
-          </div>
+          )}
 
           {/* Legacy or confirming indicator */}
           {isConfirming && (
@@ -1120,6 +1132,25 @@ const Payment: React.FC = () => {
           </div>
         )}
 
+        {!address && addressStatus !== 'loading' && (
+          <div className="mb-6 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
+            <div className="flex gap-3">
+              <span className="material-symbols-outlined text-amber-600 shrink-0">location_off</span>
+              <div>
+                <p className="text-amber-900 dark:text-amber-300 font-bold text-sm">Chưa có địa chỉ giao hàng</p>
+                <p className="text-amber-700 dark:text-amber-400 text-xs">Vui lòng quay lại trang đặt hàng để chọn hoặc thêm địa chỉ nhận hàng trước khi thanh toán.</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/checkout')}
+              className="shrink-0 px-4 py-2 bg-primary text-white text-xs font-bold rounded-lg hover:bg-primary/90 transition"
+            >
+              Chọn địa chỉ
+            </button>
+          </div>
+        )}
+
         {/* Order Summary Banner */}
         <div className="mb-6 bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col gap-4">
            <div className="flex justify-between items-start">
@@ -1182,7 +1213,7 @@ const Payment: React.FC = () => {
                     </div>
                     <div className="flex flex-col">
                       <p className="text-slate-900 dark:text-slate-100 text-sm font-bold tracking-widest">{method?.type === 'wallet' ? (method?.phone || '0000000000').replace(/(\d{4})\d{3}(\d{3})/, "$1***$2") : `•••• •••• •••• ${method?.last4 || '0000'}`}</p>
-                      {method?.type === 'card' && <p className="text-slate-500 text-[10px] uppercase font-bold mt-0.5">{method?.holder_name || 'Retail Member'}</p>}
+                      {method?.type === 'card' && <p className="text-slate-500 text-[10px] uppercase font-bold mt-0.5">{method?.holder_name || 'LOTTE MEMBER'}</p>}
                       {!available && <p className="text-red-500 text-xs font-bold mt-1">{reason}</p>}
                     </div>
                   </div>
@@ -1262,7 +1293,7 @@ const Payment: React.FC = () => {
 
       <footer className="fixed bottom-0 left-0 right-0 md:static p-5 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-col gap-3 shadow-[0_-10px_30px_rgba(0,0,0,0.05)] md:shadow-none z-20">
         <button
-           disabled={isProcessing || !selectedMethodId}
+           disabled={isProcessing || !selectedMethodId || !address}
            onClick={handleConfirmPayment}
            className="w-full bg-primary hover:bg-red-700 text-white font-black py-4 rounded-xl shadow-xl shadow-primary/20 transition-all flex items-center justify-center gap-2 text-lg active:scale-95 disabled:scale-100 disabled:opacity-50 disabled:cursor-not-allowed"
         >
@@ -1321,7 +1352,7 @@ class PaymentErrorBoundary extends Component<
               className="px-6 py-3 bg-primary text-white rounded-xl font-bold hover:opacity-90 transition"
             >Thử Lại</button>
           </div>
-          {process.env.NODE_ENV === 'development' && this.state.error && (
+          {import.meta.env.DEV && this.state.error && (
             <pre className="mt-6 p-3 bg-red-50 dark:bg-red-950/20 rounded-lg text-xs text-red-700 dark:text-red-400 text-left overflow-auto max-h-40">
               {this.state.error.message}\n{this.state.error.stack}
             </pre>

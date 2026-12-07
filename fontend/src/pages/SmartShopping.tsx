@@ -7,6 +7,7 @@ import { toast } from '../components/Toast/toastEvent';
 import { useBranchData } from '../hooks/useBranchData';
 import { useTranslation } from 'react-i18next';
 import { getProductUrl } from '../utils/productUrl';
+import { resolveImageUrl, fallbackProductImage } from '../utils/imageUrl';
 import { recommendationService, priceWatchService } from '../services';
 import type { SmartRecommendations } from '../services/recommendationService';
 import type { PriceWatchRecord } from '../services/priceWatchService';
@@ -187,9 +188,10 @@ const SmartShopping: React.FC = () => {
         <Link to={getProductUrl(item)} className="block">
           <div className="aspect-square bg-slate-50 overflow-hidden relative">
             <img
-              src={item?.image || 'https://via.placeholder.com/300'}
+              src={resolveImageUrl(item?.image) || fallbackProductImage}
+              onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }}
               alt={item?.name}
-              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+              className="w-full h-full object-contain p-2 bg-white group-hover:scale-105 transition-transform duration-500"
             />
             {item?.is_best_seller && (
               <span className="absolute top-2 left-2 bg-rose-600 text-white text-[9px] font-black px-2 py-0.5 rounded-full">
@@ -201,6 +203,20 @@ const SmartShopping: React.FC = () => {
         <div className="p-4">
           <p className="text-xs text-slate-400 font-bold mb-1">{item?.brand || 'Lotte'}</p>
           <h3 className="text-sm font-bold text-slate-800 dark:text-white line-clamp-2 h-10 mb-2">{item?.name}</h3>
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <div className="flex items-center gap-1 text-amber-500">
+              <span className="material-symbols-outlined text-[14px]">star</span>
+              <span className="font-semibold text-slate-700 dark:text-slate-300">{(Number(item?.rating) || 4.8).toFixed(1)}</span>
+            </div>
+            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+              Number(item?.stock || 0) <= 0
+                ? 'bg-red-50 text-red-600 border border-red-100 dark:bg-red-950/20 dark:text-red-400'
+                : 'bg-emerald-50 text-emerald-700 border border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400'
+            }`}>
+              <span className="w-1 h-1 rounded-full bg-current"></span>
+              {Number(item?.stock || 0) <= 0 ? t('common.outOfStock') : `${t('common.stock') || 'Tồn kho'}: ${item?.stock || 0}`}
+            </span>
+          </div>
           <div className="flex items-center justify-between">
             <div className="flex flex-col">
               <span className="text-lg font-black text-rose-600">{fmt(Number(item?.price || 0))}₫</span>
@@ -527,9 +543,10 @@ const SmartShopping: React.FC = () => {
 
             <div className="flex gap-4 p-3 bg-slate-50 dark:bg-slate-800 rounded-2xl mb-4">
               <img
-                src={selectedWatchItem.image || 'https://via.placeholder.com/300'}
+                src={resolveImageUrl(selectedWatchItem.image) || fallbackProductImage}
+                onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }}
                 alt={selectedWatchItem.name}
-                className="w-16 h-16 object-cover rounded-xl"
+                className="w-16 h-16 object-contain bg-white p-1 rounded-xl border border-slate-100"
               />
               <div>
                 <p className="text-xs text-slate-400 font-bold">{selectedWatchItem.brand || 'Lotte'}</p>
