@@ -619,7 +619,7 @@
       "short_description": "Sữa tươi tiệt trùng, tươi ngon, giàu dinh dưỡng. Phù hợp cho mọi lứa tuổi.",
       "eco_label": true,
       "images": [
-        "",
+        "https://cdn.lottemart.vn/images/milk.jpg",
         "https://example.com/images/milk_1.jpg",
         "https://example.com/images/milk_360.jpg"
       ],
@@ -634,7 +634,7 @@
       "unit": "1L",
       "weight": "1kg (approx)",
       "tags": [
-        "RETAIL",
+        "LOTTE",
         "ECO"
       ],
       "average_rating": 4.8,
@@ -699,7 +699,7 @@
       "short_description": "Mì ăn liền hương tôm thơm ngon, giá rẻ.",
       "eco_label": false,
       "images": [
-        ""
+        "https://cdn.lottemart.vn/images/noodle.jpg"
       ],
       "average_rating": 4.6,
       "review_count": 120,
@@ -731,7 +731,7 @@
       "description": "Nước giải khát 1.5L",
       "eco_label": false,
       "images": [
-        ""
+        "https://cdn.lottemart.vn/images/cola.jpg"
       ],
       "average_rating": 4.4,
       "review_count": 300,
@@ -753,7 +753,7 @@
       "description": "Nước rửa chén hương chanh",
       "eco_label": true,
       "images": [
-        ""
+        "https://cdn.lottemart.vn/images/sunlight.jpg"
       ],
       "average_rating": 4.5,
       "review_count": 95,
@@ -775,7 +775,7 @@
       "description": "Kem dưỡng ẩm 50ml",
       "eco_label": false,
       "images": [
-        ""
+        "https://cdn.lottemart.vn/images/nivea.jpg"
       ],
       "average_rating": 4.3,
       "review_count": 90,
@@ -797,7 +797,7 @@
       "description": "Bánh quy vị socola mới ra mắt",
       "eco_label": false,
       "images": [
-        ""
+        "https://cdn.lottemart.vn/images/cookie.jpg"
       ],
       "average_rating": 4.1,
       "review_count": 5,
@@ -845,7 +845,7 @@
         "https://www.lottemart.vn/media/catalog/product/cache/75x75/2/1/2194440000008-3.jpg.webp"
       ],
       "tags": [
-        "RETAIL",
+        "LOTTE",
         "MỚI"
       ],
       "average_rating": 4.7,
@@ -1277,7 +1277,7 @@
       "max_purchase_limit": 20,
       "badges": [
         "BEST_SELLER",
-        "RETAIL"
+        "LOTTE"
       ],
       "policies": [
         "100% Chính hãng",
@@ -1912,7 +1912,7 @@
   "events": [
     {
       "id": "event_001",
-      "title": "Tuần lễ Nông sản Sạch - Retail ERP District 7",
+      "title": "Tuần lễ Nông sản Sạch - Lotte Mart District 7",
       "category": "Khuyến mãi",
       "author": "Admin Nguyễn",
       "thumbnail": "https://lh3.googleusercontent.com/aida-public/AB6AXuDPpeUpKgeX3MJanZkeoTYNYBVV92L45f2mLrX8BWm82Rr47YD9sbU3WcqhhDr4JfhNNTOSV7tQ__IfvxBvAQOdU6A3MrF3xELDGsgc2g8_mxU8oGLaJlGhP3PKXRw7dLTE05lMJN8jIuzO6qK1HA8HN5Q5zbnhN5W3eArckkuKLLuUKy8kaRdME4J0dntes0g7XXA3NyGLCJyyPcQJO4lzIG3JxcycCdC293e8imp5kSBeXWrkB_k2rbylPSrLlfZXjS0ZGeAQsG4",
@@ -1936,7 +1936,7 @@
     },
     {
       "id": "event_003",
-      "title": "Khai trương Chi nhánh Retail ERP Long An",
+      "title": "Khai trương Chi nhánh Lotte Mart Long An",
       "category": "Khai trương",
       "author": "Admin Lê",
       "thumbnail": "https://lh3.googleusercontent.com/aida-public/AB6AXuDCoaEF3h1ypYbDWqtdCxnpPtKW3fZP_ot7t23Lkrl25xy4IotboqBA46gRpRH-bVo_32d-xAp7tnAaDo2kgpED6oE_f-ZZ_Itulo6F65EmErQyL3BfIybSa-p4ckUKJMZnQRgTibkWI5xoDQCgmtgKqNDwc8of8HzvaWkOc7N7OswMJrGiGib4A6VReYWkjvbawRHBpC8yqH3pTQygXMWhZB8Od9tUhZd2mBtxyEFNqpTqssY6LF2ElzyZd2388rPwZF9ho_HYG_o",
@@ -1972,7 +1972,7 @@
     },
     {
       "id": "event_006",
-      "title": "Ngày hội Gia đình Retail ERP",
+      "title": "Ngày hội Gia đình Lotte Mart",
       "category": "Sự kiện",
       "author": "Admin Lê",
       "thumbnail": "https://lh3.googleusercontent.com/aida-public/AB6AXuCHlUQkpanI7Ot-nkb3KNsj9BOCwHarn6xAP4BJ4AoyTir31F5gXguu8xU5sTykAuCTazyE6CDOYPMEcAnCLISN-2kCFpt0FFAtGN0MxnlkwdE6jMPzO1eYk2xhzoh5B-VjjvYXJ6lr2_jD6REdVMNNrs16173QhTAwFrgRe4pqUl7lWS-EmWWXprlFWh1irGtiYHmU9i94BfSyd5CUZduYmOPLey8IJdAVkeQt0nGYoRFA9Yob29Sa7psaM5st6MeXAlVNbsgNqpo",
@@ -2018,11 +2018,11 @@
   "event_posts": [
     {
       "id": 100,
-      "title": "ƯU ĐÃI ĐỘC QUYỀN THÁNG 3 TỪ CÁC GIAN HÀNG TẠI Retail ERP",
+      "title": "ƯU ĐÃI ĐỘC QUYỀN THÁNG 3 TỪ CÁC GIAN HÀNG TẠI LOTTE MART",
       "slug": "uu-dai-doc-quyen-thang-3",
       "category_id": 6,
       "thumbnail": "https://example.com/images/event_banner_march.jpg",
-      "thumbnail_alt": "Banner ưu đãi tháng 3 Retail ERP",
+      "thumbnail_alt": "Banner ưu đãi tháng 3 Lotte Mart",
       "excerpt": "Chương trình quy tụ hơn 45+ thương hiệu đối tác với ưu đãi giảm từ 20-50% cùng nhiều phần quà tặng hấp dẫn.",
       "author_name": "Lotte Marketing Team",
       "author_avatar": "https://i.pravatar.cc/100?img=12",
@@ -2046,11 +2046,11 @@
       "content_blocks": [
         {
           "type": "title",
-          "text": "Ưu đãi độc quyền tháng 3 tại Retail ERP"
+          "text": "Ưu đãi độc quyền tháng 3 tại Lotte Mart"
         },
         {
           "type": "paragraph",
-          "text": "Tháng 3 này, Retail ERP mang đến chương trình khuyến mãi lớn nhất từ trước đến nay với sự tham gia của hơn 45 thương hiệu đối tác."
+          "text": "Tháng 3 này, Lotte Mart mang đến chương trình khuyến mãi lớn nhất từ trước đến nay với sự tham gia của hơn 45 thương hiệu đối tác."
         },
         {
           "type": "section_title",
@@ -2071,7 +2071,7 @@
         },
         {
           "type": "paragraph",
-          "text": "Ưu đãi áp dụng tại tất cả chi nhánh Retail ERP trên toàn quốc từ ngày 1/3 đến 31/3/2026."
+          "text": "Ưu đãi áp dụng tại tất cả chi nhánh Lotte Mart trên toàn quốc từ ngày 1/3 đến 31/3/2026."
         },
         {
           "type": "cta",
@@ -2304,12 +2304,12 @@
             "Chọn hoa tươi, cánh dày, cuống cứng",
             "Tránh mua hoa có dấu hiệu héo hoặc đốm nâu",
             "Kết hợp 2-3 loài hoa cho bó hoa đa sắc",
-            "Nên đặt trước 2-3 ngày để có giá tốt nhất tại Retail ERP"
+            "Nên đặt trước 2-3 ngày để có giá tốt nhất tại Lotte Mart"
           ]
         },
         {
           "type": "cta",
-          "text": "Mua hoa tươi tại Retail ERP",
+          "text": "Mua hoa tươi tại Lotte Mart",
           "url": "/products?category=flowers"
         }
       ],
@@ -2447,7 +2447,7 @@
             "Chọn dầu dừa nguyên chất ép lạnh (extra virgin)",
             "Bảo quản nơi thoáng mát, tránh ánh sáng trực tiếp",
             "Nên thử trên vùng da nhỏ trước khi sử dụng diện rộng",
-            "Mua dầu dừa organic tại Retail ERP với giá ưu đãi"
+            "Mua dầu dừa organic tại Lotte Mart với giá ưu đãi"
           ]
         }
       ],
@@ -2506,7 +2506,7 @@
             "Uống đủ 2 lít nước mỗi ngày",
             "Hạn chế dùng sơn móng tay chứa hóa chất mạnh",
             "Đeo găng tay khi rửa bát hoặc dọn dẹp",
-            "Tất cả thực phẩm trên đều có tại Retail ERP Fresh"
+            "Tất cả thực phẩm trên đều có tại Lotte Mart Fresh"
           ]
         },
         {
@@ -2597,7 +2597,7 @@
       "thumbnail": "https://example.com/images/points_notice.jpg",
       "thumbnail_alt": "Thông báo điểm thành viên",
       "excerpt": "Vui lòng kiểm tra và sử dụng điểm trước thời hạn để đảm bảo quyền lợi.",
-      "author_name": "Retail Member Service",
+      "author_name": "Lotte Member Service",
       "author_avatar": "https://i.pravatar.cc/100?img=77",
       "published_at": "2026-03-05T10:00:00Z",
       "read_time": 2,
@@ -2621,7 +2621,7 @@
         },
         {
           "type": "intro",
-          "text": "Kính gửi Quý khách hàng thành viên Retail ERP, chúng tôi xin thông báo về thời hạn sử dụng điểm tích lũy năm 2025."
+          "text": "Kính gửi Quý khách hàng thành viên Lotte Mart, chúng tôi xin thông báo về thời hạn sử dụng điểm tích lũy năm 2025."
         },
         {
           "type": "section_title",
@@ -2629,7 +2629,7 @@
         },
         {
           "type": "paragraph",
-          "text": "Toàn bộ điểm tích lũy từ chương trình Retail Member trong năm 2025 sẽ có hiệu lực đến hết ngày 31/03/2026. Sau thời hạn này, điểm chưa sử dụng sẽ tự động hết hạn."
+          "text": "Toàn bộ điểm tích lũy từ chương trình Lotte Member trong năm 2025 sẽ có hiệu lực đến hết ngày 31/03/2026. Sau thời hạn này, điểm chưa sử dụng sẽ tự động hết hạn."
         },
         {
           "type": "section_title",
@@ -2641,7 +2641,7 @@
             "Đổi điểm lấy phiếu giảm giá tại quầy thành viên",
             "Thanh toán trực tiếp bằng điểm khi mua hàng (1 điểm = 1.000đ)",
             "Đổi quà tặng tại khu vực Loyalty Reward",
-            "Sử dụng điểm qua ứng dụng Retail ERP Online"
+            "Sử dụng điểm qua ứng dụng Lotte Mart Online"
           ]
         },
         {
@@ -2744,7 +2744,7 @@
             "Luôn thử trên vùng da nhỏ trước khi dùng",
             "Sử dụng 2-3 lần/tuần để thấy hiệu quả",
             "Chọn nguyên liệu tươi, organic để tối ưu kết quả",
-            "Mua sữa chua Vinamilk, mật ong Viettronics tại Retail ERP"
+            "Mua sữa chua Vinamilk, mật ong Viettronics tại Lotte Mart"
           ]
         }
       ],
@@ -2755,7 +2755,7 @@
     },
     {
       "id": 110,
-      "title": "Lễ Hội Văn Hóa Ẩm Thực Hàn Quốc Tại Retail ERP Quận 7",
+      "title": "Lễ Hội Văn Hóa Ẩm Thực Hàn Quốc Tại Lotte Mart Quận 7",
       "slug": "le-hoi-am-thuc-han-quoc-q7",
       "category_id": 3,
       "thumbnail": "https://example.com/images/korean_food_festival.jpg",
@@ -2782,11 +2782,11 @@
       "content_blocks": [
         {
           "type": "title",
-          "text": "Lễ Hội Văn Hóa Ẩm Thực Hàn Quốc Tại Retail ERP Quận 7"
+          "text": "Lễ Hội Văn Hóa Ẩm Thực Hàn Quốc Tại Lotte Mart Quận 7"
         },
         {
           "type": "intro",
-          "text": "Retail ERP Quận 7 tổ chức Lễ hội Văn hóa Ẩm thực Hàn Quốc từ ngày 15/03 đến 20/03/2026 với hàng loạt hoạt động hấp dẫn!"
+          "text": "Lotte Mart Quận 7 tổ chức Lễ hội Văn hóa Ẩm thực Hàn Quốc từ ngày 15/03 đến 20/03/2026 với hàng loạt hoạt động hấp dẫn!"
         },
         {
           "type": "section_title",
@@ -2815,7 +2815,7 @@
         },
         {
           "type": "paragraph",
-          "text": "Giảm 20-30% toàn bộ sản phẩm Hàn Quốc tại Retail ERP trong thời gian lễ hội. Mua từ 500k nhận voucher 100k cho lần mua tiếp theo."
+          "text": "Giảm 20-30% toàn bộ sản phẩm Hàn Quốc tại Lotte Mart trong thời gian lễ hội. Mua từ 500k nhận voucher 100k cho lần mua tiếp theo."
         },
         {
           "type": "cta",
@@ -2843,7 +2843,7 @@
       "slug": "chien-dich-lotte-eco-giam-rac-nhua",
       "category_id": 2,
       "thumbnail": "https://example.com/images/lotte_eco.jpg",
-      "excerpt": "Cùng Retail ERP bảo vệ môi trường bằng cách giảm sử dụng túi nilon.",
+      "excerpt": "Cùng Lotte Mart bảo vệ môi trường bằng cách giảm sử dụng túi nilon.",
       "author_name": "Lotte Sustainability Team",
       "author_avatar": "https://i.pravatar.cc/100?img=99",
       "published_at": "2026-03-12T11:00:00Z",
@@ -2869,7 +2869,7 @@
         },
         {
           "type": "intro",
-          "text": "Retail ERP cam kết đồng hành cùng bạn trong việc bảo vệ môi trường thông qua chiến dịch Lotte Eco — giảm sử dụng túi nilon và bao bì nhựa."
+          "text": "Lotte Mart cam kết đồng hành cùng bạn trong việc bảo vệ môi trường thông qua chiến dịch Lotte Eco — giảm sử dụng túi nilon và bao bì nhựa."
         },
         {
           "type": "section_title",
@@ -2898,7 +2898,7 @@
         },
         {
           "type": "paragraph",
-          "text": "Retail ERP đặt mục tiêu giảm 50% lượng túi nilon sử dụng tại tất cả các chi nhánh trước cuối năm 2026. Hãy cùng chúng tôi chung tay vì một Trái Đất xanh hơn!"
+          "text": "Lotte Mart đặt mục tiêu giảm 50% lượng túi nilon sử dụng tại tất cả các chi nhánh trước cuối năm 2026. Hãy cùng chúng tôi chung tay vì một Trái Đất xanh hơn!"
         },
         {
           "type": "tips",
@@ -2906,7 +2906,7 @@
             "Luôn mang theo túi tote khi ra ngoài",
             "Dùng hộp thủy tinh thay vì hộp nhựa dùng 1 lần",
             "Chọn sản phẩm có bao bì thân thiện môi trường",
-            "Download ứng dụng Retail ERP để theo dõi Eco Points"
+            "Download ứng dụng Lotte Mart để theo dõi Eco Points"
           ]
         }
       ],
@@ -3643,7 +3643,7 @@
       "ticket_id": "t3",
       "sender_type": "user",
       "sender_id": 3,
-      "content": "Tôi muốn hỏi về việc nhận hàng tại cửa hàng Retail ERP quận 7.",
+      "content": "Tôi muốn hỏi về việc nhận hàng tại cửa hàng Lotte Mart quận 7.",
       "created_at": "2024-01-23T09:05:00Z"
     },
     {
@@ -4158,7 +4158,7 @@
       "user_id": 3,
       "user_name": "Nguyễn Minh Tú",
       "avatar": "https://i.pravatar.cc/100?img=3",
-      "content": "Ưu đãi hấp dẫn quá! Tháng này phải đi Retail ERP thôi.",
+      "content": "Ưu đãi hấp dẫn quá! Tháng này phải đi Lotte Mart thôi.",
       "created_at": "2026-03-02T10:15:00Z",
       "likes": 18,
       "status": "approved",
@@ -4416,7 +4416,7 @@
     {
       "id": 1,
       "code": "HCM01",
-      "name": "Retail ERP Quận 7",
+      "name": "Lotte Mart Quận 7",
       "address": "469 Nguyễn Hữu Thọ, Tân Hưng, Quận 7",
       "city": "Hồ Chí Minh",
       "district": "Quận 7",
@@ -4435,7 +4435,7 @@
     {
       "id": 2,
       "code": "HCM02",
-      "name": "Retail ERP Gò Vấp",
+      "name": "Lotte Mart Gò Vấp",
       "address": "242 Nguyễn Văn Lượng, Phường 17, Gò Vấp",
       "city": "Hồ Chí Minh",
       "district": "Gò Vấp",
@@ -4454,7 +4454,7 @@
     {
       "id": 3,
       "code": "HN01",
-      "name": "Retail ERP Ba Đình",
+      "name": "Lotte Mart Ba Đình",
       "address": "54 Liễu Giai, Ba Đình, Hà Nội",
       "city": "Hà Nội",
       "district": "Ba Đình",
@@ -4473,7 +4473,7 @@
     {
       "id": 4,
       "code": "DN01",
-      "name": "Retail ERP Đà Nẵng",
+      "name": "Lotte Mart Đà Nẵng",
       "address": "6 Nại Nam, Hải Châu, Đà Nẵng",
       "city": "Đà Nẵng",
       "district": "Hải Châu",
@@ -4670,7 +4670,7 @@
       "id": 8,
       "name": "review_reply",
       "title_template": "Phản hồi đánh giá của bạn",
-      "body_template": "Retail ERP đã phản hồi đánh giá của bạn về {product_name}",
+      "body_template": "Lotte Mart đã phản hồi đánh giá của bạn về {product_name}",
       "type": "system",
       "is_active": true
     }
@@ -4762,12 +4762,12 @@
         },
         {
           "type": "paragraph",
-          "content": "Retail ERP tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
+          "content": "Lotte Mart tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
         },
         {
           "type": "image",
           "url": "https://example.com/images/event_banner_march.jpg",
-          "caption": "ƯU ĐÃI ĐỘC QUYỀN THÁNG 3 TỪ CÁC GIAN HÀNG TẠI Retail ERP"
+          "caption": "ƯU ĐÃI ĐỘC QUYỀN THÁNG 3 TỪ CÁC GIAN HÀNG TẠI LOTTE MART"
         },
         {
           "type": "heading",
@@ -4777,15 +4777,15 @@
         {
           "type": "list",
           "items": [
-            "Khách hàng có thẻ thành viên Retail ERP",
+            "Khách hàng có thẻ thành viên Lotte Mart",
             "Đơn hàng từ 500.000đ trở lên",
             "Áp dụng tại các chi nhánh tham gia"
           ]
         },
         {
           "type": "quote",
-          "content": "Mua sắm thông minh - Sống chất lượng cùng Retail ERP!",
-          "author": "Retail ERP"
+          "content": "Mua sắm thông minh - Sống chất lượng cùng Lotte Mart!",
+          "author": "Lotte Mart Vietnam"
         },
         {
           "type": "paragraph",
@@ -4809,7 +4809,7 @@
         },
         {
           "type": "paragraph",
-          "content": "Retail ERP tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
+          "content": "Lotte Mart tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
         },
         {
           "type": "image",
@@ -4824,15 +4824,15 @@
         {
           "type": "list",
           "items": [
-            "Khách hàng có thẻ thành viên Retail ERP",
+            "Khách hàng có thẻ thành viên Lotte Mart",
             "Đơn hàng từ 500.000đ trở lên",
             "Áp dụng tại các chi nhánh tham gia"
           ]
         },
         {
           "type": "quote",
-          "content": "Mua sắm thông minh - Sống chất lượng cùng Retail ERP!",
-          "author": "Retail ERP"
+          "content": "Mua sắm thông minh - Sống chất lượng cùng Lotte Mart!",
+          "author": "Lotte Mart Vietnam"
         },
         {
           "type": "paragraph",
@@ -4856,7 +4856,7 @@
         },
         {
           "type": "paragraph",
-          "content": "Retail ERP tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
+          "content": "Lotte Mart tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
         },
         {
           "type": "image",
@@ -4871,15 +4871,15 @@
         {
           "type": "list",
           "items": [
-            "Khách hàng có thẻ thành viên Retail ERP",
+            "Khách hàng có thẻ thành viên Lotte Mart",
             "Đơn hàng từ 500.000đ trở lên",
             "Áp dụng tại các chi nhánh tham gia"
           ]
         },
         {
           "type": "quote",
-          "content": "Mua sắm thông minh - Sống chất lượng cùng Retail ERP!",
-          "author": "Retail ERP"
+          "content": "Mua sắm thông minh - Sống chất lượng cùng Lotte Mart!",
+          "author": "Lotte Mart Vietnam"
         },
         {
           "type": "paragraph",
@@ -4903,7 +4903,7 @@
         },
         {
           "type": "paragraph",
-          "content": "Retail ERP tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
+          "content": "Lotte Mart tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
         },
         {
           "type": "image",
@@ -4918,15 +4918,15 @@
         {
           "type": "list",
           "items": [
-            "Khách hàng có thẻ thành viên Retail ERP",
+            "Khách hàng có thẻ thành viên Lotte Mart",
             "Đơn hàng từ 500.000đ trở lên",
             "Áp dụng tại các chi nhánh tham gia"
           ]
         },
         {
           "type": "quote",
-          "content": "Mua sắm thông minh - Sống chất lượng cùng Retail ERP!",
-          "author": "Retail ERP"
+          "content": "Mua sắm thông minh - Sống chất lượng cùng Lotte Mart!",
+          "author": "Lotte Mart Vietnam"
         },
         {
           "type": "paragraph",
@@ -4950,7 +4950,7 @@
         },
         {
           "type": "paragraph",
-          "content": "Retail ERP tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
+          "content": "Lotte Mart tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
         },
         {
           "type": "image",
@@ -4965,15 +4965,15 @@
         {
           "type": "list",
           "items": [
-            "Khách hàng có thẻ thành viên Retail ERP",
+            "Khách hàng có thẻ thành viên Lotte Mart",
             "Đơn hàng từ 500.000đ trở lên",
             "Áp dụng tại các chi nhánh tham gia"
           ]
         },
         {
           "type": "quote",
-          "content": "Mua sắm thông minh - Sống chất lượng cùng Retail ERP!",
-          "author": "Retail ERP"
+          "content": "Mua sắm thông minh - Sống chất lượng cùng Lotte Mart!",
+          "author": "Lotte Mart Vietnam"
         },
         {
           "type": "paragraph",
@@ -4997,7 +4997,7 @@
         },
         {
           "type": "paragraph",
-          "content": "Retail ERP tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
+          "content": "Lotte Mart tổ chức chương trình với nhiều ưu đãi hấp dẫn dành cho khách hàng thân thiết."
         },
         {
           "type": "image",
@@ -5012,15 +5012,15 @@
         {
           "type": "list",
           "items": [
-            "Khách hàng có thẻ thành viên Retail ERP",
+            "Khách hàng có thẻ thành viên Lotte Mart",
             "Đơn hàng từ 500.000đ trở lên",
             "Áp dụng tại các chi nhánh tham gia"
           ]
         },
         {
           "type": "quote",
-          "content": "Mua sắm thông minh - Sống chất lượng cùng Retail ERP!",
-          "author": "Retail ERP"
+          "content": "Mua sắm thông minh - Sống chất lượng cùng Lotte Mart!",
+          "author": "Lotte Mart Vietnam"
         },
         {
           "type": "paragraph",
@@ -5172,7 +5172,7 @@
   "admins": [
     {
       "id": "admin_001",
-      "email": "admin@retail-erp.local",
+      "email": "admin@lottemart.vn",
       "password": "123456",
       "name": "Super Admin",
       "role": "super_admin",
@@ -5181,7 +5181,7 @@
     },
     {
       "id": "admin_002",
-      "email": "manager@retail-erp.local",
+      "email": "manager@lottemart.vn",
       "password": "123456",
       "name": "Branch Manager",
       "role": "admin",
@@ -5204,7 +5204,7 @@
       "eventId": "event_001",
       "user": "Le Minh",
       "avatar": "https://lh3.googleusercontent.com/aida-public/AB6AXuBBpaV-Hwc5an6eEJ8vm5CCS_wTEI4fFWj9mT-6H2rosXZyzZLY_r3mb7d9aw4Ww7eUnluc9eUpnImckavBiI6YdKofUU0Ak2FRRD25Z1B6NoNplxcxsoSIiAY6YU1kkz4_VgNRcB9oRaXS6EZw--ZeAsnoJ3wOncNTQeAFDujpvZc4LeDrkacyv_YQm_PAKz8Z5NnZ9nPoBD8Wd3CV3IWJwgDTaaRaZ0s1B-AqGufORsXsn9ZFx7qjiH3qLILWN94o4LKTPy_xzvE",
-      "content": "Nông sản ở Retail ERP District 7 dạo này rất tươi.",
+      "content": "Nông sản ở Lotte Mart District 7 dạo này rất tươi.",
       "createdAt": "1 giờ trước",
       "status": "pending"
     },
@@ -5294,7 +5294,7 @@
           "branch_product_id": "bp_5",
           "quantity": 1,
           "price": 120000,
-          "product_name": "Retail ERP Burger - Combo Family",
+          "product_name": "Lotte Mart Burger - Combo Family",
           "product_image": "https://lh3.googleusercontent.com/aida-public/AB6AXuCvCmZq2gs_x--m3j0GBpEp2jD-G3tKkGfEuJs5vu4DStp0Zbu-pU1AOCwliJDSGh39AMzDVCLH-y3TiibG0Bl4CWSwInluAwWcXVJHT_Cu2tivr1VGeay4U5Vppz9XGBd8fgYKQ_l65XdorNUQqCN8MDAdvBMg1KOVMFJTd5MSW68hHULOKcOPBn9MpbHSdZz0fbZZGA9UWYZprFFTe7oF-WewtGYYxYMEMuqG6a7I8XQ_F2pVNtRBRs37B1J5vHFBKgO8RtTfQt0"
         }
       ],
@@ -5427,7 +5427,7 @@
   "banners": [
     {
       "id": "banner_1",
-      "title": "Khai trương Retail ERP Quận 7",
+      "title": "Khai trương Lotte Mart Quận 7",
       "image_url": "https://images.unsplash.com/photo-1604719312566-8912e9227c6a?q=80&w=1200",
       "link": "/promotions/promo_1",
       "is_active": true,

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../store';
 import { loadLoyaltyTransactions } from '../slices/loyaltySlice';
 import { validateLoyaltyBalance } from '../slices/authSlice';
-import toast from 'react-hot-toast';
+import { toast } from '../components/Toast/toastEvent';
 
 /* ── reward catalogue (static for now — replace with API later) ── */
 interface RewardItem {
@@ -21,7 +21,7 @@ const REWARDS: RewardItem[] = [
     id: 'rw1',
     category: 'food',
     title: { vi: 'Giảm 20$ cho mọi đơn hàng', en: '$20 off any order', ja: '全注文から$20割引' } as any,
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBhltiTmSgZqDmAi4pqA5RA4KddI67QuqhBjglDNicMqfHLhdkk5EaUhK3xnsaXtD9B8cLZ8jaCsJpdk1pgn_RS--WLMeF2p4dnZmqfLXszbFeJuUFkf8zFP2ZzsAXz0p2QZwkvRhmoLN02vrtHTvRu4h2YIkoMvU2ccHvzEWpIgHj6enKlh38GZa53wAoN0dRJnxa-i7xbV55kLtL2SA5uSl1Xxx4boTGiutUWMwWeKMGESAJ-XYYVulw9IJ587_-M1q2FPzbs6ys',
+    image: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&q=80',
     pointsCost: 2000,
     badge: 'Hot Deal',
     badgeColor: 'bg-primary',
@@ -30,14 +30,14 @@ const REWARDS: RewardItem[] = [
     id: 'rw2',
     category: 'lifestyle',
     title: { vi: 'Cà phê Starbucks miễn phí', en: 'Free Starbucks Coffee', ja: 'スターバックスコーヒー無料' } as any,
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB5UiplLUnkoVqE8NRn_5be8tufonZCAZYnIhzI2IbDyq-vYVVv4JIvSF_2jnaStu_wFmNLRIItCw7wUe9vSPILyuaUWloBmN-QxEJh_0SDMughfILw4d4qRHRS3MStF36L4Tlt52wQdwtxi9Mm_BHiSrdx_Ew8evnHC-GICmAjTmd99i23dIg75KXPoJuS4B8zxhQub1D2urIy_5IYvcOugCN8LuoiZUwHFxrfVcyvjgaKxKZUiIv_Ghh5uMzrP8Ve9tCz3tVIcnI',
+    image: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=800&q=80',
     pointsCost: 850,
   },
   {
     id: 'rw3',
     category: 'entertainment',
     title: { vi: '2 vé xem phim CGV', en: '2 CGV Movie Tickets', ja: 'CGV映画チケット2枚' } as any,
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBIcj7xMHZa1GucQUf3CVDiCAchATo6R_hWE0vVhcU4Q_LCuY61iAYL0bJGy0K_QjJg16GMeV3_fM_q5IyBZ3QHvGswq6KOYx1jeV8CLrk4fl6EbjXwTdekrsD0q3jFSJ9XhetuqSjdzconOmGG7FG1dspoHXwqfjl0VWzVXRsh8wUpLUWVfpm5Z7rbNdUWWDnx_a6wfXm36aSBLREsJCaIewiYixVpvCFRdKOStQ0X2GButhPcrQm4i-V67wiRfFDYIUBqgm9nsJg',
+    image: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?auto=format&fit=crop&w=800&q=80',
     pointsCost: 3500,
     badge: 'Member Exclusive',
     badgeColor: 'bg-gold',
@@ -46,7 +46,7 @@ const REWARDS: RewardItem[] = [
     id: 'rw4',
     category: 'home',
     title: { vi: 'Nồi chiên không dầu (Bạc)', en: 'Air Fryer (Silver)', ja: 'エアフライヤー（シルバー）' } as any,
-    image: 'https://lh3.googleusercontent.com/aida-public/AB6AXuApJt-whY327gAMWaTRebasBXgfAASWqYW8Zt6yk0wZMlAabi5p6bZSz-Y51qhKWOFZ7rN9v7Y0dfLJxW2UXNCmBXxXef7HsS10EzyU4LcXMoW6o3aRP2poHF6Hhb6FSQGBhTWH1t_xO1lchB-fEOAJ6E5oBhnX2XiEo3TttiBgObkljszUKFxqm6zayKlmng1v9NBr2hyaRVzutf7Kfj7vug05wCAUR9Gd287jPnN4F-P08Ra3G8k2XuX3F0Ql1aC1cfS2SrRgonQ',
+    image: 'https://images.unsplash.com/photo-1585515320310-259814833e62?auto=format&fit=crop&w=800&q=80',
     pointsCost: 15000,
   },
 ];

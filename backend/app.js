@@ -61,7 +61,7 @@ import inventoryBatchRoutes from './routes/inventoryBatches.js';
 import stockTakeRoutes from './routes/stockTakes.js';
 import reqRoutes from './routes/internalRequisitions.js';
 import flashDealRoutes from './routes/flashDeals.js';
-import { ensureRbacSeed } from './services/rbacService.js';
+import { ensureRbacSeed, resolveUserRoleKey } from './services/rbacService.js';
 import { ensureMarketingSeed } from './services/marketingSeedService.js';
 
 import { errorHandler, notFound } from './middlewares/errorHandler.js';
@@ -270,12 +270,12 @@ app.use('/api', apiRouter); // Backward compatibility
 // Top-level aliases that frontend endpoints.ts expects
 import { listHotDeals, createHotDeal, updateHotDeal, deleteHotDeal, listFeaturedCollections, listDeliverySlots } from './controllers/bannerController.js';
 import { forProduct as productReviews, create as createReview } from './controllers/reviewController.js';
-import { auth as authMw, admin as adminMw, optionalAuth as optionalAuthMw } from './middlewares/auth.js';
+import { auth as authMw, admin as adminMw, optionalAuth as optionalAuthMw, requirePermission as requirePermissionMw } from './middlewares/auth.js';
 
 app.get('/api/hot-deals', optionalAuthMw, listHotDeals);
-app.post('/api/hot-deals', authMw, adminMw, createHotDeal);
-app.put('/api/hot-deals/:id', authMw, adminMw, updateHotDeal);
-app.delete('/api/hot-deals/:id', authMw, adminMw, deleteHotDeal);
+app.post('/api/hot-deals', authMw, adminMw, requirePermissionMw('flash_deals.write'), createHotDeal);
+app.put('/api/hot-deals/:id', authMw, adminMw, requirePermissionMw('flash_deals.write'), updateHotDeal);
+app.delete('/api/hot-deals/:id', authMw, adminMw, requirePermissionMw('flash_deals.write'), deleteHotDeal);
 app.get('/api/featured-collections', listFeaturedCollections);
 app.get('/api/delivery-slots', listDeliverySlots);
 app.get('/api/membership-tiers', async (req, res) => {
@@ -289,7 +289,7 @@ app.get('/api/membership-tiers', async (req, res) => {
 app.get('/api/search/products', optionalAuthMw, (req, res) => { req.query.search = req.query.q || ''; import('./controllers/productController.js').then(m => m.search(req, res)); });
 app.get('/api/search/history/:userId', authMw, async (req, res) => {
   try {
-    if (String(req.userId) !== String(req.params.userId) && req.user?.role !== 'admin') {
+    if (String(req.userId) !== String(req.params.userId) && !['super_admin', 'admin'].includes(resolveUserRoleKey(req.user))) {
       return res.status(403).json({ success: false, message: 'Forbidden: You cannot access another user\'s history.' });
     }
     const history = await SearchHistory.find({ user_id: req.params.userId }).sort({ created_at: -1 }).limit(50).lean();
@@ -300,7 +300,7 @@ app.get('/api/search/history/:userId', authMw, async (req, res) => {
 });
 app.get('/api/purchase-history/:userId', authMw, async (req, res) => {
   try {
-    if (String(req.userId) !== String(req.params.userId) && req.user?.role !== 'admin') {
+    if (String(req.userId) !== String(req.params.userId) && !['super_admin', 'admin'].includes(resolveUserRoleKey(req.user))) {
       return res.status(403).json({ success: false, message: 'Forbidden: You cannot access another user\'s history.' });
     }
     const orders = await Order.find({ user_id: req.params.userId }).sort({ created_at: -1 }).limit(50).lean();

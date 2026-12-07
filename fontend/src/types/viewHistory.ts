@@ -1,4 +1,5 @@
 import i18n from '../i18n';
+import { fallbackProductImage } from '../utils/imageUrl';
 
 export interface ViewHistoryTrackPayload {
   product_id?: string | number;
@@ -26,7 +27,7 @@ export interface ViewHistoryItem {
   in_stock?: boolean;
 }
 
-const FALLBACK_IMAGE = 'https://via.placeholder.com/300x300?text=Product';
+const FALLBACK_IMAGE = fallbackProductImage;
 
 const toSafeString = (value: unknown, fallback = ''): string => {
   const text = String(value ?? '').trim();

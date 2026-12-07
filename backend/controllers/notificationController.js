@@ -1,5 +1,9 @@
 import Notification from '../models/Notification.js';
 import { broadcastNotificationToActiveUsers } from '../services/notificationBroadcastService.js';
+import { resolveUserRoleKey } from '../services/rbacService.js';
+
+const ADMIN_STAFF_ROLES = new Set(['super_admin', 'admin']);
+const isAdminStaff = (user) => Boolean(user && ADMIN_STAFF_ROLES.has(resolveUserRoleKey(user)));
 
 const normalizeNotification = (doc) => {
   if (!doc) return null;
@@ -11,9 +15,8 @@ const normalizeNotification = (doc) => {
 // GET /api/notifications
 export const list = async (req, res) => {
   try {
-    const roleId = Number(req.user?.role_id);
     const filter = {};
-    if (roleId !== 3 && req.query.user_id) filter.user_id = req.query.user_id;
+    if (isAdminStaff(req.user) && req.query.user_id) filter.user_id = req.query.user_id;
     else filter.user_id = req.userId;
     const data = await Notification.find(filter).sort('-created_at').limit(100);
     return res.json({ success: true, data: data.map(normalizeNotification) });
@@ -25,7 +28,7 @@ export const list = async (req, res) => {
 // GET /api/notifications/unread-count
 export const unreadCount = async (req, res) => {
   try {
-    const userId = (Number(req.user?.role_id) !== 3 && req.query.user_id) ? req.query.user_id : req.userId;
+    const userId = (isAdminStaff(req.user) && req.query.user_id) ? req.query.user_id : req.userId;
     const count = await Notification.countDocuments({ user_id: userId, is_read: false });
     return res.json({ success: true, data: { count } });
   } catch (err) {
@@ -38,7 +41,9 @@ export const markRead = async (req, res) => {
   try {
     const notif = await Notification.findById(req.params.id);
     if (!notif) return res.status(404).json({ success: false, message: 'Not found' });
-    if (Number(req.user?.role_id) === 3 && String(notif.user_id) !== String(req.userId)) return res.status(403).json({ success: false, message: 'Forbidden' });
+    if (!isAdminStaff(req.user) && String(notif.user_id) !== String(req.userId)) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
     notif.is_read = true;
     await notif.save();
     return res.json({ success: true, data: normalizeNotification(notif) });
@@ -50,7 +55,7 @@ export const markRead = async (req, res) => {
 // PUT /api/notifications/read-all
 export const markAllRead = async (req, res) => {
   try {
-    const userId = (Number(req.user?.role_id) !== 3 && req.body.user_id) ? req.body.user_id : req.userId;
+    const userId = (isAdminStaff(req.user) && req.body.user_id) ? req.body.user_id : req.userId;
     await Notification.updateMany({ user_id: userId, is_read: false }, { is_read: true });
     return res.json({ success: true, message: 'Đã đọc tất cả' });
   } catch (err) {
@@ -63,7 +68,9 @@ export const remove = async (req, res) => {
   try {
     const notif = await Notification.findById(req.params.id);
     if (!notif) return res.status(404).json({ success: false, message: 'Not found' });
-    if (Number(req.user?.role_id) === 3 && String(notif.user_id) !== String(req.userId)) return res.status(403).json({ success: false, message: 'Forbidden' });
+    if (!isAdminStaff(req.user) && String(notif.user_id) !== String(req.userId)) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
     await Notification.findByIdAndDelete(req.params.id);
     return res.json({ success: true, message: 'Đã xóa thông báo' });
   } catch (err) {

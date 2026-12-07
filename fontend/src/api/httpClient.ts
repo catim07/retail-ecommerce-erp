@@ -151,6 +151,31 @@ const processQueue = (error: AxiosError | null, token: string | null = null) => 
 
 
 
+const clearUserTokenStorage = () => {
+  localStorage.removeItem('lottemart_token');
+  localStorage.removeItem('lottemart_refresh_token');
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+};
+
+const clearAdminTokenStorage = () => {
+  localStorage.removeItem('admin_token');
+  localStorage.removeItem('admin_user');
+  localStorage.removeItem('admin_info');
+  localStorage.removeItem('admin_current_branch_id');
+};
+
+const isProtectedStorefrontPath = (pathname: string): boolean => {
+  return (
+    pathname.startsWith('/account') ||
+    pathname.startsWith('/cart') ||
+    pathname.startsWith('/checkout') ||
+    pathname.startsWith('/payment') ||
+    pathname.startsWith('/family-cart') ||
+    pathname.startsWith('/lotte-fun-zone')
+  );
+};
+
 const safeRedirectToLogin = (isAdminFlow: boolean = false) => {
   const path = window.location.pathname;
   if (path === '/login' || path === '/register' || path === '/admin/login') return;
@@ -160,7 +185,11 @@ const safeRedirectToLogin = (isAdminFlow: boolean = false) => {
 
   if (isAdminFlow || isCurrentlyAdminRoute) {
     if (!currentPath.startsWith('/admin/login')) {
-      window.location.href = `/admin/login`;
+      const redirectQuery =
+        currentPath.startsWith('/admin') && currentPath !== '/admin'
+          ? `?redirect=${encodeURIComponent(currentPath)}`
+          : '';
+      window.location.href = `/admin/login${redirectQuery}`;
     }
   } else {
     const shouldAddRedirect =
@@ -187,7 +216,7 @@ httpClient.interceptors.request.use(
     const isOnAdminPage = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
 
     const adminToken = localStorage.getItem('admin_token');
-    const userToken = localStorage.getItem('lottemart_token');
+    const userToken = localStorage.getItem('lottemart_token') || localStorage.getItem('accessToken');
 
     // Token selection logic:
     // 1. API paths starting with /admin → always use admin_token
@@ -245,11 +274,13 @@ httpClient.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry) {
       const requestUrl = String(originalRequest?.url || '');
       
+      const requestPath = requestUrl.split('?')[0];
       const isAuthEndpoint =
         requestUrl.includes('/auth/login') ||
         requestUrl.includes('/auth/register') ||
         requestUrl.includes('/auth/google') ||
-        requestUrl.includes('/auth/facebook');
+        requestUrl.includes('/auth/facebook') ||
+        requestPath.endsWith('/auth/logout');
 
       if (isAuthEndpoint) {
         return Promise.reject(error);
@@ -264,19 +295,32 @@ httpClient.interceptors.response.use(
         // can decide what to do.
         const isAdminVerify = requestUrl.includes('/admin/auth/verify');
         if (!isAdminVerify) {
-          localStorage.removeItem('admin_token');
-          localStorage.removeItem('admin_user');
+          clearAdminTokenStorage();
           safeRedirectToLogin(true);
         }
         return Promise.reject(new Error(error?.response?.data?.message || 'Unauthorized admin'));
       }
 
       // If on admin page but the API path is NOT /admin/* (e.g. /orders, /users),
-      // the 401 means the admin token is invalid. Redirect to admin login,
-      // do NOT try user token refresh.
+      // the 401 means the admin token is invalid/expired. Clear admin storage and redirect.
       if (isOnAdminPage) {
-        return Promise.reject(new Error(error?.response?.data?.message || 'Admin token invalid'));
+        const isAdminAuthRequest =
+          requestUrl.includes('/admin/auth/verify') || requestUrl.includes('/admin/auth/login');
+        if (!isAdminAuthRequest) {
+          clearAdminTokenStorage();
+          safeRedirectToLogin(true);
+        }
+        return Promise.reject(new Error(error?.response?.data?.message || 'Admin session expired'));
       }
+
+      const currentPath = typeof window !== 'undefined' ? window.location.pathname : '/';
+      const isProtectedRoute = isProtectedStorefrontPath(currentPath);
+      const isVerifyEndpoint = requestUrl.includes('/auth/verify');
+      const hadUserToken = Boolean(
+        localStorage.getItem('lottemart_token') ||
+        localStorage.getItem('accessToken') ||
+        originalRequest?.headers?.Authorization
+      );
 
       if (isRefreshing) {
         return new Promise(function (resolve, reject) {
@@ -298,7 +342,11 @@ httpClient.interceptors.response.use(
       if (!refreshToken) {
         processQueue(error, null);
         isRefreshing = false;
-        safeRedirectToLogin(false);
+        clearUserTokenStorage();
+        // Only hard-redirect on protected routes or when a logged-in user's session actually expired (not passive public visits)
+        if (isProtectedRoute || (hadUserToken && !isVerifyEndpoint)) {
+          safeRedirectToLogin(false);
+        }
         return Promise.reject(error);
       }
 
@@ -307,9 +355,14 @@ httpClient.interceptors.response.use(
           refreshToken,
         }, { timeout: 15000 });
 
-        const refreshPayload = response.data || {};
-        const newAccessToken = refreshPayload.token || refreshPayload.accessToken;
-        const newRefreshToken = refreshPayload.refreshToken;
+        const refreshBody = response.data || {};
+        const refreshData = refreshBody.data || refreshBody;
+        const newAccessToken =
+          refreshData.token ||
+          refreshData.accessToken ||
+          refreshBody.token ||
+          refreshBody.accessToken;
+        const newRefreshToken = refreshData.refreshToken || refreshBody.refreshToken;
 
         if (!newAccessToken) {
           throw new Error('Invalid refresh response: missing access token');
@@ -328,11 +381,10 @@ httpClient.interceptors.response.use(
         return httpClient.request(originalRequest);
       } catch (err: any) {
         processQueue(err as AxiosError, null);
-        localStorage.removeItem('lottemart_token');
-        localStorage.removeItem('lottemart_refresh_token');
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
-        safeRedirectToLogin(false);
+        clearUserTokenStorage();
+        if (isProtectedRoute || (hadUserToken && !isVerifyEndpoint)) {
+          safeRedirectToLogin(false);
+        }
         return Promise.reject(new Error(err?.response?.data?.message || err?.message || 'Token refresh failed'));
       } finally {
         isRefreshing = false;

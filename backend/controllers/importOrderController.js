@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import ImportOrder from '../models/ImportOrder.js';
+import ImportReceipt from '../models/ImportReceipt.js';
 import Supplier from '../models/Supplier.js';
 import Branch from '../models/Branch.js';
 import { logActivity } from '../services/auditService.js';
@@ -45,6 +46,43 @@ const nextStatusByItems = (items, fallback = 'ordered') => {
 
 const makeOrderCode = () => `IO-${Date.now().toString(36).toUpperCase()}`;
 
+export const buildBranchIdQuery = (rawBranchId) => {
+  if (!rawBranchId || rawBranchId === 'ALL') return null;
+
+  const rawId = String(rawBranchId);
+  const candidates = new Set();
+
+  candidates.add(rawId);
+  if (mongoose.Types.ObjectId.isValid(rawId)) {
+    candidates.add(new mongoose.Types.ObjectId(rawId));
+  }
+
+  if (rawId === '1' || rawId === 'HCM01' || rawId === '000000000000000000000001') {
+    candidates.add('000000000000000000000001');
+    candidates.add(new mongoose.Types.ObjectId('000000000000000000000001'));
+    candidates.add('1');
+    candidates.add(1);
+    candidates.add('HCM01');
+  } else if (rawId === '2' || rawId === '000000000000000000000002') {
+    candidates.add('000000000000000000000002');
+    candidates.add(new mongoose.Types.ObjectId('000000000000000000000002'));
+    candidates.add('2');
+    candidates.add(2);
+  } else if (rawId === '3' || rawId === '000000000000000000000003') {
+    candidates.add('000000000000000000000003');
+    candidates.add(new mongoose.Types.ObjectId('000000000000000000000003'));
+    candidates.add('3');
+    candidates.add(3);
+  } else if (rawId === '4' || rawId === '000000000000000000000004') {
+    candidates.add('000000000000000000000004');
+    candidates.add(new mongoose.Types.ObjectId('000000000000000000000004'));
+    candidates.add('4');
+    candidates.add(4);
+  }
+
+  return { $in: Array.from(candidates) };
+};
+
 const parseBranchId = (id) => {
   if (!id) return null;
   if (id === 'HCM01' || String(id) === '1') return new mongoose.Types.ObjectId('000000000000000000000001');
@@ -55,8 +93,8 @@ const parseBranchId = (id) => {
 const buildQuery = (req) => {
   const q = {};
   if (req.query?.branch_id && req.query.branch_id !== 'ALL') {
-    const parsed = parseBranchId(req.query.branch_id);
-    if (parsed) q.branch_id = parsed;
+    const branchQuery = buildBranchIdQuery(req.query.branch_id);
+    if (branchQuery) q.branch_id = branchQuery;
   }
   if (req.query?.supplier_id) q.supplier_id = req.query.supplier_id;
   if (req.query?.status) q.status = req.query.status;
@@ -71,13 +109,14 @@ const buildQuery = (req) => {
 export const list = async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page || 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)));
+    const limit = Math.min(1000, Math.max(1, Number(req.query.limit || 20)));
     const query = buildQuery(req);
 
     const [total, data] = await Promise.all([
       ImportOrder.countDocuments(query),
       ImportOrder.find(query)
         .populate('supplier_id', 'name code contact_name phone email')
+        .populate({ path: 'branch_id', model: 'Branch', select: 'name code' })
         .sort({ created_at: -1 })
         .skip((page - 1) * limit)
         .limit(limit),
@@ -100,7 +139,9 @@ export const list = async (req, res) => {
 
 export const detail = async (req, res) => {
   try {
-    const order = await ImportOrder.findById(req.params.id).populate('supplier_id', 'name code contact_name phone email address tax_code');
+    const order = await ImportOrder.findById(req.params.id)
+      .populate('supplier_id', 'name code contact_name phone email address tax_code')
+      .populate({ path: 'branch_id', model: 'Branch', select: 'name code address' });
     if (!order) return res.status(404).json({ success: false, message: 'Import order not found' });
     return res.json({ success: true, data: order });
   } catch (err) {
@@ -117,7 +158,7 @@ export const create = async (req, res) => {
       return res.status(400).json({ success: false, message: 'items are required' });
     }
 
-    const branch = await Branch.findById(branch_id);
+    const branch = await Branch.findById(parseBranchId(branch_id));
     if (!branch) return res.status(404).json({ success: false, message: 'Chi nhánh không tồn tại' });
 
     const supplier = await Supplier.findById(supplier_id);
@@ -145,7 +186,7 @@ export const create = async (req, res) => {
     const order = await ImportOrder.create({
       order_code: makeOrderCode(),
       supplier_id,
-      branch_id,
+      branch_id: parseBranchId(branch_id),
       status: st,
       expected_date: expected_date || null,
       ordered_date: st === 'ordered' ? now : null,
@@ -196,9 +237,9 @@ export const update = async (req, res) => {
     }
 
     if (req.body.branch_id) {
-      const branch = await Branch.findById(req.body.branch_id);
+      const branch = await Branch.findById(parseBranchId(req.body.branch_id));
       if (!branch) return res.status(404).json({ success: false, message: 'Chi nhánh không tồn tại' });
-      order.branch_id = req.body.branch_id;
+      order.branch_id = parseBranchId(req.body.branch_id);
     }
     if (req.body.expected_date !== undefined) order.expected_date = req.body.expected_date || null;
     if (req.body.note !== undefined) order.note = req.body.note || '';
@@ -220,7 +261,7 @@ export const update = async (req, res) => {
       order.items = normalizedItems;
     }
 
-    if (req.body.status) order.status = req.body.status;
+    // Strip status from update() so draft orders cannot bypass the receiving/status workflow
 
     const amounts = sumAmounts(order.items || []);
     order.total_amount = amounts.totalAmount;
@@ -330,46 +371,70 @@ export const updateStatus = async (req, res) => {
   }
 };
 
-export const appendReceivedQuantities = async (importOrderId, receiptItems, userId, session = null) => {
+/**
+ * Recompute ImportOrder.items[i].quantity_received strictly from the sum of all
+ * non-cancelled ImportReceipts referencing this ImportOrder.
+ * Eliminates double-addition on receipt edits and ensures cancellations decrement properly.
+ */
+export const recomputeReceivedQuantities = async (importOrderId, userId, session = null) => {
   const orderQuery = ImportOrder.findById(importOrderId);
   if (session) orderQuery.session(session);
   const order = await orderQuery;
   if (!order) throw new Error('Import order not found');
 
+  const receiptsQuery = ImportReceipt.find({
+    import_order_id: order._id,
+    status: { $ne: 'cancelled' },
+  });
+  if (session) receiptsQuery.session(session);
+  const activeReceipts = await receiptsQuery;
+
   const itemMap = new Map();
   for (const line of order.items) {
+    line.quantity_received = 0;
     itemMap.set(String(line._id), line);
   }
 
-  for (const rLine of receiptItems || []) {
-    const lineId = rLine.import_order_item_id ? String(rLine.import_order_item_id) : '';
-    let matched = lineId ? itemMap.get(lineId) : null;
+  for (const receipt of activeReceipts) {
+    for (const rLine of receipt.items || []) {
+      const lineId = rLine.import_order_item_id ? String(rLine.import_order_item_id) : '';
+      let matched = lineId ? itemMap.get(lineId) : null;
 
-    if (!matched) {
-      matched = order.items.find((i) => String(i.product_id) === String(rLine.product_id));
-    }
+      if (!matched) {
+        matched = order.items.find((i) => String(i.product_id) === String(rLine.product_id));
+      }
 
-    if (matched) {
-      matched.quantity_received = Number(matched.quantity_received || 0) + Number(rLine.quantity_received || 0);
-      if (matched.quantity_received > matched.quantity_ordered) {
-        matched.quantity_received = matched.quantity_ordered;
+      if (matched) {
+        matched.quantity_received = Number(matched.quantity_received || 0) + Number(rLine.quantity_received || 0);
       }
     }
   }
 
-  const status = nextStatusByItems(order.items, order.status === 'draft' ? 'ordered' : order.status);
+  for (const line of order.items) {
+    line.quantity_received = Math.min(
+      Number(line.quantity_ordered || 0),
+      Math.max(0, Number(line.quantity_received || 0))
+    );
+  }
+
+  const fallbackStatus = order.status === 'cancelled' ? 'cancelled' : 'ordered';
+  const status = nextStatusByItems(order.items, fallbackStatus);
   order.status = status;
-  if (status === 'received') order.received_date = new Date();
+  order.received_date = status === 'received' ? (order.received_date || new Date()) : null;
 
   const amounts = sumAmounts(order.items || []);
   order.total_received_amount = amounts.totalReceivedAmount;
   order.updated_by = userId;
   order.timeline.push({
     status,
-    note: 'Goods receiving updated quantities',
+    note: 'Goods receiving quantities recomputed from active receipts',
     by: userId,
     at: new Date(),
   });
   await order.save(session ? { session } : undefined);
   return order;
+};
+
+export const appendReceivedQuantities = async (importOrderId, _receiptItems, userId, session = null) => {
+  return recomputeReceivedQuantities(importOrderId, userId, session);
 };

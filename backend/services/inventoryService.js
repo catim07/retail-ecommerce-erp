@@ -23,25 +23,45 @@ const InventoryBatch =
   mongoose.models.InventoryBatch ||
   mongoose.model('InventoryBatch', inventoryBatchSchema);
 
-/**
- * Deduct stock using FIFO — batches with the nearest exp_date are consumed first.
- *
- * @param {string|ObjectId} branchProductId - The branch product whose stock to reduce
- * @param {number}          qty             - How many units to deduct
- * @param {object}          session         - Mongoose Transaction session (optional)
- * @returns {{ success: boolean, consumed: Array<{ batchId, used: number }>, remaining: number }}
- */
+const createInventoryError = (message, statusCode = 400) => {
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.status = statusCode;
+  return err;
+};
+
+const normalizeBranchIdStr = (id) => {
+  if (id === null || id === undefined) return '';
+  const str = String(id).trim();
+  if (str === 'HCM01' || str === '1') return '000000000000000000000001';
+  return str;
+};
+
+const isPositiveInteger = (value) =>
+  typeof value !== 'boolean' &&
+  value !== null &&
+  value !== undefined &&
+  value !== '' &&
+  Number.isInteger(Number(value)) &&
+  Number(value) > 0;
+
 /**
  * Deduct stock using FIFO — batches with the nearest exp_date are consumed first.
  * Only unexpired batches are eligible for deduction.
  *
  * @param {string|ObjectId} branchProductId - The branch product whose stock to reduce
- * @param {number}          qty             - How many units to deduct
+ * @param {number}          qty             - How many units to deduct (positive integer)
  * @param {object}          session         - Mongoose Transaction session (optional)
- * @returns {{ success: boolean, consumed: Array<{ batchId, used: number }>, remaining: number }}
+ * @returns {{ success: boolean, consumed: Array<{ batchId, batchCode, used: number }>, remaining: number }}
  */
 export async function deductStockFIFO(branchProductId, qty, session = null) {
-  if (qty <= 0) return { success: true, consumed: [], remaining: 0 };
+  if (!branchProductId) {
+    throw createInventoryError('Thiếu branch_product_id khi trừ kho FIFO', 400);
+  }
+  const numericQty = Number(qty);
+  if (!isPositiveInteger(qty)) {
+    throw createInventoryError(`Số lượng trừ kho FIFO không hợp lệ: ${qty}`, 400);
+  }
 
   const normalizedId = mongoose.Types.ObjectId.isValid(branchProductId)
     ? new mongoose.Types.ObjectId(branchProductId)
@@ -59,80 +79,146 @@ export async function deductStockFIFO(branchProductId, qty, session = null) {
     ]
   }).sort({ exp_date: 1, received_date: 1 }).session(session);
 
-  let remaining = qty;
+  let remaining = numericQty;
   const consumed = [];
 
   for (const batch of batches) {
     if (remaining <= 0) break;
 
-    const used = Math.min(batch.quantity, remaining);
-    batch.quantity -= used;
-    remaining -= used;
+    let batchQty = Number(batch.quantity || 0);
+    let retries = 0;
 
-    consumed.push({ batchId: batch._id, batchCode: batch.batch_code, used });
-    await batch.save({ session });
+    while (remaining > 0 && batchQty > 0 && retries < 3) {
+      const take = Math.min(batchQty, remaining);
+      const updatedBatch = await InventoryBatch.findOneAndUpdate(
+        { _id: batch._id, quantity: { $gte: take } },
+        { $inc: { quantity: -take } },
+        { new: true, session }
+      );
+
+      if (updatedBatch) {
+        remaining -= take;
+        consumed.push({ batchId: batch._id, batchCode: batch.batch_code, used: take });
+        break;
+      }
+
+      // Another concurrent transaction modified this batch — re-read once
+      const freshBatch = await InventoryBatch.findById(batch._id).session(session);
+      batchQty = freshBatch ? Number(freshBatch.quantity || 0) : 0;
+      retries += 1;
+    }
   }
 
   return {
     success: remaining === 0,
     consumed,
-    remaining,  // Should be 0 if enough stock
+    remaining, // Should be 0 if enough stock
   };
 }
 
 /**
  * PRODUCTION-GRADE: Deduct inventory for an entire order using FIFO
- * Throws an explicit error if stock is insufficient, causing transaction to rollback.
+ * - Rejects missing branch_product_id or invalid/non-positive integer quantities (400)
+ * - Verifies every item belongs to the target branch_id (400)
+ * - Aggregates duplicate branch_product_id lines and sorts deterministically before locking (prevents deadlocks)
+ * - Uses atomic conditional BranchProduct.findOneAndUpdate to prevent overselling even on standalone MongoDB
  */
 export async function deductInventoryForOrder(branch_id, items, session, orderId = null) {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw createInventoryError('Danh sách sản phẩm đặt hàng không hợp lệ', 400);
+  }
+
+  // 0. Validate and aggregate duplicate branch_product_id lines
+  const aggregatedMap = new Map();
+  for (const item of items) {
+    const bpId = item?.branch_product_id;
+    if (!bpId || !mongoose.Types.ObjectId.isValid(String(bpId))) {
+      throw createInventoryError('Thiếu hoặc sai định dạng branch_product_id trong đơn hàng', 400);
+    }
+    if (!isPositiveInteger(item.quantity)) {
+      throw createInventoryError(`Số lượng sản phẩm phải là số nguyên dương (nhận: ${item.quantity})`, 400);
+    }
+    const qty = Number(item.quantity);
+    const key = String(bpId);
+    const existing = aggregatedMap.get(key);
+    if (existing) {
+      existing.quantity += qty;
+    } else {
+      aggregatedMap.set(key, {
+        branch_product_id: bpId,
+        quantity: qty,
+        name: item.name || item.product_name || '',
+      });
+    }
+  }
+
+  // Sort deterministically by branch_product_id to prevent AB-BA deadlocks across concurrent orders
+  const sortedItems = Array.from(aggregatedMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, entry]) => entry);
+
   const deductResults = [];
   const lockedKeys = [];
+  const standaloneCompensations = []; // Used only when session is null
 
   try {
-    // 1. Acquire distributed locks for all items
-    for (const item of items) {
-      const bpId = item.branch_product_id;
-      if (!bpId) continue;
-      const lockKey = `inventory_lock:${bpId}`;
+    // 1. Acquire distributed locks in deterministic sorted order
+    for (const item of sortedItems) {
+      const lockKey = `inventory_lock:${String(item.branch_product_id)}`;
       const locked = await acquireLock(lockKey, 10); // 10 seconds TTL
       if (!locked) {
-        throw new Error(`Sản phẩm ${item.name || bpId} đang được mua bởi người khác, vui lòng thử lại sau vài giây.`);
+        throw createInventoryError(
+          `Sản phẩm ${item.name || item.branch_product_id} đang được mua bởi người khác, vui lòng thử lại sau vài giây.`,
+          409
+        );
       }
       lockedKeys.push(lockKey);
     }
-    
-    // 2. Perform deduplication / FIFO
-    for (const item of items) {
-      const bpId = item.branch_product_id; 
-      const qty = Number(item.quantity) || 1;
-      if (!bpId) continue;
-    
-      const BranchProductModel = mongoose.model('BranchProduct');
+
+    const BranchProductModel = mongoose.model('BranchProduct');
+    const ProductModel = mongoose.model('Product');
+    const StockMovementModel = mongoose.model('StockMovement');
+
+    // 2. Validate branch ownership, stock availability, and atomically deduct
+    for (const item of sortedItems) {
+      const bpId = item.branch_product_id;
+      const qty = item.quantity;
+
       const bp = await BranchProductModel.findById(bpId).session(session);
       if (!bp) {
-        throw new Error(`Không tìm thấy sản phẩm nhánh ${bpId}`);
+        throw createInventoryError(`Không tìm thấy sản phẩm chi nhánh ${bpId}`, 400);
       }
 
-      const ProductModel = mongoose.model('Product');
+      // Cross-branch integrity check
+      if (branch_id && normalizeBranchIdStr(bp.branch_id) !== normalizeBranchIdStr(branch_id)) {
+        throw createInventoryError(`Sản phẩm không thuộc chi nhánh đã chọn (${bpId})`, 400);
+      }
+
       const p = await ProductModel.findById(bp.product_id).session(session);
-      const productName = p ? (p.name || p.product_name) : (bp.name || 'Sản phẩm');
+      const productName = p ? (p.name || p.product_name) : (bp.name || item.name || 'Sản phẩm');
 
       // ─── Detailed inventory validation ───
       if (!bp.is_available) {
-        throw new Error(`Sản phẩm "${productName}" hiện không được bán tại chi nhánh này.`);
+        throw createInventoryError(`Sản phẩm "${productName}" hiện không được bán tại chi nhánh này.`, 409);
       }
 
-      if (bp.stock <= 0) {
-        throw new Error(`Sản phẩm "${productName}" đã hết hàng tại chi nhánh đã chọn.`);
+      if (Number(bp.stock) <= 0) {
+        throw createInventoryError(`Sản phẩm "${productName}" đã hết hàng tại chi nhánh đã chọn.`, 409);
       }
 
-      if (bp.stock < qty) {
-        throw new Error(`Sản phẩm "${productName}" không đủ số lượng tại chi nhánh đã chọn (yêu cầu: ${qty}, hiện có: ${bp.stock}).`);
+      if (Number(bp.stock) < qty) {
+        throw createInventoryError(
+          `Sản phẩm "${productName}" không đủ số lượng tại chi nhánh đã chọn (yêu cầu: ${qty}, hiện có: ${bp.stock}).`,
+          409
+        );
       }
 
-      const availableQty = Math.max(0, bp.stock - (bp.reserved_quantity || 0));
+      const availableQty = Math.max(0, Number(bp.stock) - Number(bp.reserved_quantity || 0));
       if (availableQty < qty) {
-        throw new Error(`Sản phẩm "${productName}" không đủ số lượng khả dụng do đã được giữ trước bởi các đơn hàng khác (yêu cầu: ${qty}, khả dụng: ${availableQty}).`);
+        throw createInventoryError(
+          `Sản phẩm "${productName}" không đủ số lượng khả dụng do đã được giữ trước bởi các đơn hàng khác (yêu cầu: ${qty}, khả dụng: ${availableQty}).`,
+          409
+        );
       }
 
       const normalizedId = mongoose.Types.ObjectId.isValid(bpId)
@@ -153,42 +239,63 @@ export async function deductInventoryForOrder(branch_id, items, session, orderId
       const totalExpiredQty = expiredBatches.reduce((sum, b) => sum + (b.quantity || 0), 0);
 
       // Auto-heal if no batches exist but branch product has stock
-      if (batches.length === 0 && bp.stock >= qty) {
+      if (batches.length === 0 && Number(bp.stock) >= qty) {
         await InventoryBatch.create([{
           branch_product_id: normalizedId,
           batch_code: `BAT-HEAL-${Date.now().toString(36).toUpperCase()}`,
-          quantity: bp.stock,
+          quantity: Number(bp.stock),
           exp_date: new Date(new Date().setFullYear(new Date().getFullYear() + 1)), // 1 year expiry
           received_date: new Date(),
           cost_price: bp.import_price || bp.price * 0.7 || 0,
           note: 'Auto-created fallback batch to resolve FIFO discrepancy during checkout'
         }], { session });
-      }
-      else if (batches.length > 0 && totalActiveQty === 0 && totalExpiredQty > 0) {
-        throw new Error(`Tất cả các lô hàng của sản phẩm "${productName}" tại chi nhánh này đã hết hạn sử dụng và không thể bán.`);
-      }
-      else if (batches.length > 0 && totalActiveQty < qty) {
-        throw new Error(`Số lượng sản phẩm "${productName}" trong các lô hàng còn hạn sử dụng không đủ bán (yêu cầu: ${qty}, còn hạn: ${totalActiveQty}).`);
+      } else if (batches.length > 0 && totalActiveQty === 0 && totalExpiredQty > 0) {
+        throw createInventoryError(
+          `Tất cả các lô hàng của sản phẩm "${productName}" tại chi nhánh này đã hết hạn sử dụng và không thể bán.`,
+          409
+        );
+      } else if (batches.length > 0 && totalActiveQty < qty) {
+        throw createInventoryError(
+          `Số lượng sản phẩm "${productName}" trong các lô hàng còn hạn sử dụng không đủ bán (yêu cầu: ${qty}, còn hạn: ${totalActiveQty}).`,
+          409
+        );
       }
 
-      // 1. Áp dụng thuật toán FIFO trên các lô (Batches)
+      // 1. Atomic conditional update on BranchProduct (prevents overselling even on standalone MongoDB)
+      const updatedBp = await BranchProductModel.findOneAndUpdate(
+        { _id: bp._id, is_available: true, stock: { $gte: qty } },
+        { $inc: { stock: -qty } },
+        { new: true, session }
+      );
+
+      if (!updatedBp) {
+        throw createInventoryError(
+          `Sản phẩm "${productName}" không đủ số lượng tồn kho tại thời điểm đặt hàng (yêu cầu: ${qty}).`,
+          409
+        );
+      }
+
+      if (!session) {
+        standaloneCompensations.push({ type: 'bp', id: bp._id, qty });
+      }
+
+      // 2. Deduct batches atomically via FIFO
       const result = await deductStockFIFO(bpId, qty, session);
       if (!result || !result.success) {
-        throw new Error(`Sản phẩm "${productName}" không đủ số lượng tồn kho trong các lô hàng (FIFO) (yêu cầu: ${qty}).`);
+        throw createInventoryError(
+          `Sản phẩm "${productName}" không đủ số lượng tồn kho trong các lô hàng (FIFO) (yêu cầu: ${qty}).`,
+          409
+        );
       }
-      
-      // 2. Cập nhật trực tiếp tồn kho tổng (stock) trong bảng BranchProduct
-      const currentStock = Number(bp.stock) || 0;
-      if (currentStock < qty) {
-        throw new Error(`Sản phẩm "${productName}" chỉ còn ${currentStock} sản phẩm trong kho (yêu cầu: ${qty})`);
+
+      if (!session && result.consumed?.length > 0) {
+        standaloneCompensations.push({ type: 'batches', consumed: result.consumed });
       }
-      const beforeStock = currentStock;
-      const afterStock = currentStock - qty;
-      bp.stock = afterStock;
-      await bp.save({ session });
+
+      const afterStock = Number(updatedBp.stock);
+      const beforeStock = afterStock + qty;
 
       // Create Stock Movement Ledger entry
-      const StockMovementModel = mongoose.model('StockMovement');
       await StockMovementModel.create([{
         branch_id: bp.branch_id || branch_id,
         branch_name: bp.branch_name || '',
@@ -205,15 +312,34 @@ export async function deductInventoryForOrder(branch_id, items, session, orderId
         created_by: null,
         note: 'Deduction for customer order',
       }], { session });
-      
+
       deductResults.push({
         branch_product_id: bpId,
         deducted_qty: qty,
         batches_consumed: result.consumed
       });
     }
-    
+
     return deductResults;
+  } catch (err) {
+    // Best-effort compensation when running without MongoDB transactions (standalone mode)
+    if (!session && standaloneCompensations.length > 0) {
+      const BranchProductModel = mongoose.model('BranchProduct');
+      for (const comp of standaloneCompensations.reverse()) {
+        try {
+          if (comp.type === 'bp') {
+            await BranchProductModel.updateOne({ _id: comp.id }, { $inc: { stock: comp.qty } });
+          } else if (comp.type === 'batches') {
+            for (const c of comp.consumed) {
+              await InventoryBatch.updateOne({ _id: c.batchId }, { $inc: { quantity: c.used } });
+            }
+          }
+        } catch (compErr) {
+          console.error('[InventoryService] Standalone compensation failed:', compErr.message);
+        }
+      }
+    }
+    throw err;
   } finally {
     for (const lockKey of lockedKeys) {
       await releaseLock(lockKey);
@@ -223,16 +349,16 @@ export async function deductInventoryForOrder(branch_id, items, session, orderId
 
 /**
  * PRODUCTION-GRADE: Restore inventory for a refunded/cancelled order.
- * Restores both InventoryBatch quantities AND BranchProduct.stock.
+ * Restores both InventoryBatch quantities AND BranchProduct.stock atomically.
  */
 export async function restoreInventoryFromOrder(items, session, orderId = null) {
   const BranchProductModel = mongoose.model('BranchProduct');
 
-  for (const item of items) {
+  for (const item of items || []) {
     const bpId = item.branch_product_id;
     const qty = Number(item.quantity) || 0;
-    if (!bpId || qty <= 0) continue;
-    
+    if (!bpId || !Number.isInteger(qty) || qty <= 0) continue;
+
     let resolvedBatchCode = '';
 
     const normalizedId = mongoose.Types.ObjectId.isValid(bpId)
@@ -241,11 +367,10 @@ export async function restoreInventoryFromOrder(items, session, orderId = null) 
 
     // 1. Restore InventoryBatch (FIFO restore to most recent batch)
     const recentBatch = await InventoryBatch.findOne({ branch_product_id: normalizedId }).sort({ exp_date: -1 }).session(session);
-    
+
     if (recentBatch) {
-      recentBatch.quantity += qty;
+      await InventoryBatch.updateOne({ _id: recentBatch._id }, { $inc: { quantity: qty } }, { session });
       resolvedBatchCode = recentBatch.batch_code;
-      await recentBatch.save({ session });
     } else {
       resolvedBatchCode = `RETURN-${Date.now().toString(36).toUpperCase()}`;
       await InventoryBatch.create([{
@@ -256,28 +381,30 @@ export async function restoreInventoryFromOrder(items, session, orderId = null) 
       }], { session });
     }
 
-    // 2. CRITICAL: Also restore BranchProduct.stock
+    // 2. CRITICAL: Also restore BranchProduct.stock atomically
     try {
-      const bp = await BranchProductModel.findById(bpId).session(session);
-      if (bp) {
-        const beforeStock = Number(bp.stock) || 0;
-        const afterStock = beforeStock + qty;
-        bp.stock = afterStock;
-        await bp.save({ session });
+      const updatedBp = await BranchProductModel.findOneAndUpdate(
+        { _id: bpId },
+        { $inc: { stock: qty } },
+        { new: true, session }
+      );
+      if (updatedBp) {
+        const afterStock = Number(updatedBp.stock) || 0;
+        const beforeStock = Math.max(0, afterStock - qty);
 
         // Resolve product details
         const ProductModel = mongoose.model('Product');
-        const p = await ProductModel.findById(bp.product_id).session(session);
-        const productName = p ? (p.name || p.product_name) : (bp.name || '');
+        const p = await ProductModel.findById(updatedBp.product_id).session(session);
+        const productName = p ? (p.name || p.product_name) : (updatedBp.name || '');
 
         // Create Stock Movement Ledger entry
         const StockMovementModel = mongoose.model('StockMovement');
         await StockMovementModel.create([{
-          branch_id: bp.branch_id,
-          branch_name: bp.branch_name || '',
-          product_id: bp.product_id,
+          branch_id: updatedBp.branch_id,
+          branch_name: updatedBp.branch_name || '',
+          product_id: updatedBp.product_id,
           product_name: productName,
-          branch_product_id: bp._id,
+          branch_product_id: updatedBp._id,
           batch_code: resolvedBatchCode,
           movement_type: 'cancel',
           quantity: qty,

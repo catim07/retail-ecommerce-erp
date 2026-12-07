@@ -490,8 +490,13 @@ const SearchResults: React.FC = () => {
                       </h3>
 
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 bg-slate-100 dark:bg-slate-700 text-[10px] font-medium rounded-full text-slate-600 dark:text-slate-300">
-                          {isOutOfStock ? t('common.outOfStock') : t('common.inStock')}
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+                          isOutOfStock
+                            ? 'bg-red-50 text-red-650 border border-red-100 dark:bg-red-950/20 dark:text-red-400'
+                            : 'bg-emerald-50 text-emerald-700 border border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400'
+                        }`}>
+                          <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
+                          {isOutOfStock ? t('common.outOfStock') : `${t('common.stock') || 'Tồn kho'}: ${item.stock || 0}`}
                         </span>
                       </div>
 

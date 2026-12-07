@@ -11,6 +11,7 @@ import { promotionService } from '../services/promotionService';
 import { authService } from '../services/authService';
 import VoucherPickerDrawer from '../components/VoucherPicker/VoucherPickerDrawer';
 import { normalizeVietnamPhone, validatePhone } from '../utils/validatePhone';
+import { resolveImageUrl, fallbackProductImage } from '../utils/imageUrl';
 const safeParseNumber = (value: any, defaultVal = 0): number => {
   if (value === undefined || value === null || value === '') return defaultVal;
   if (typeof value === 'number') return isNaN(value) ? defaultVal : value;
@@ -80,6 +81,7 @@ const Checkout: React.FC = () => {
   const [phoneTouched, setPhoneTouched] = useState(false);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [isSavingCheckoutPhone, setIsSavingCheckoutPhone] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [addressForm, setAddressForm] = useState({
     name: user?.full_name || user?.username || '',
@@ -166,35 +168,47 @@ const Checkout: React.FC = () => {
   useEffect(() => {
     if (!currentBranchId || items.length === 0) {
       setPromoData(null);
+      setPromoLoading(false);
       return;
     }
+    let cancelled = false;
     const fetchPromo = async () => {
       setPromoLoading(true);
-      const mappedItems = items.map(i => ({
-        _id: (i as any)._id,
-        branch_product_id: i.branch_product_id || (i as any)._id,
-        product_id: (i as any).branchProduct?.product?._id || (i as any).branchProduct?.product?.id || (i as any).product_id,
-        category_id: (i as any).branchProduct?.product?.category_id || (i as any).category_id,
-        quantity: i.quantity,
-        price: i.unit_price || i.price || 0,
-        name: (i as any).branchProduct?.product?.name || (i as any).product_name
-      }));
-      console.log('[Checkout] fetchPromo:', { selectedDelivery, selectedShippingFeeBase, productVoucher: selectedProductVoucher?.id || selectedProductVoucher?._id, shippingVoucher: selectedShippingVoucher?.id || selectedShippingVoucher?._id });
-      const res = await promotionService.calculateCheckoutTotals(
-        mappedItems,
-        String(currentBranchId), 
-        appliedCoupon?.code,
-        selectedShippingFeeBase,
-        selectedProductVoucher?.id || selectedProductVoucher?._id,
-        selectedShippingVoucher?.id || selectedShippingVoucher?._id
-      );
-      if (res.success) {
-        console.log('[Checkout] promoData result:', { total: res.data?.total, shipping_fee: res.data?.shipping_fee, free_shipping: res.data?.free_shipping_applied, product_voucher_discount: res.data?.product_voucher_discount, shipping_voucher_discount: res.data?.shipping_voucher_discount });
-        setPromoData(res.data);
+      try {
+        const mappedItems = items.map(i => ({
+          _id: (i as any)._id,
+          branch_product_id: i.branch_product_id || (i as any)._id,
+          product_id: (i as any).branchProduct?.product?._id || (i as any).branchProduct?.product?.id || (i as any).product_id,
+          category_id: (i as any).branchProduct?.product?.category_id || (i as any).category_id,
+          quantity: i.quantity,
+          price: i.unit_price || i.price || 0,
+          name: (i as any).branchProduct?.product?.name || (i as any).product_name
+        }));
+        const res = await promotionService.calculateCheckoutTotals(
+          mappedItems,
+          String(currentBranchId), 
+          appliedCoupon?.code,
+          selectedShippingFeeBase,
+          selectedProductVoucher?.id || selectedProductVoucher?._id,
+          selectedShippingVoucher?.id || selectedShippingVoucher?._id
+        );
+        if (!cancelled && res?.success) {
+          setPromoData(res.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error('[Checkout] Failed to calculate promo totals:', err);
+        }
+      } finally {
+        if (!cancelled) {
+          setPromoLoading(false);
+        }
       }
-      setPromoLoading(false);
     };
     fetchPromo();
+    return () => {
+      cancelled = true;
+    };
   }, [itemsStr, currentBranchId, appliedCoupon, selectedVouchersStr, selectedDelivery, selectedShippingFeeBase]);
 
   useEffect(() => {
@@ -344,8 +358,10 @@ const Checkout: React.FC = () => {
     return true;
   };
 
-  const handleProceedToPayment = () => {
-    const proceed = async () => {
+  const handleProceedToPayment = async () => {
+    if (isSubmitting) return;
+    setIsSubmitting(true);
+    try {
       if (!checkStockAndValidation()) return;
 
       const savedPhone = await ensureCheckoutPhonePersisted();
@@ -367,7 +383,6 @@ const Checkout: React.FC = () => {
         setShowAddressForm(true);
         return;
       }
-      console.log('[Checkout] Proceeding to payment:', { source: checkoutSource, total: safeTotal, itemsCount: items.length });
       const paymentState = {
         total: safeTotal,
         deliveryFee: safeShippingFee,
@@ -382,9 +397,9 @@ const Checkout: React.FC = () => {
       };
       sessionStorage.setItem('lotte_checkout_payment_state', JSON.stringify(paymentState));
       navigate('/payment', { state: paymentState });
-    };
-
-    proceed();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleRequestEmailOtp = async () => {
@@ -483,14 +498,14 @@ const Checkout: React.FC = () => {
 
   if (settings?.maintenance_mode) {
     return (
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-background-light dark:bg-background-dark font-display flex flex-col items-center justify-center min-h-[60vh]">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center bg-slate-50 dark:bg-slate-950 font-display flex flex-col items-center justify-center min-h-[60vh]">
         <div className="bg-gradient-to-br from-amber-50 to-orange-100 dark:from-amber-950/20 dark:to-orange-950/20 p-8 rounded-3xl border border-orange-200 dark:border-orange-900 max-w-lg shadow-xl shadow-orange-500/5">
           <span className="material-symbols-outlined text-6xl text-orange-500 mb-4 animate-bounce">construction</span>
           <h2 className="text-2xl font-black mb-4 text-orange-950 dark:text-orange-300 uppercase tracking-wide">
             {t('common.maintenanceTitle') || 'Hệ Thống Đang Bảo Trì'}
           </h2>
           <p className="text-slate-600 dark:text-slate-400 mb-8 leading-relaxed text-sm">
-            {t('common.maintenanceMessage') || 'Để đảm bảo trải nghiệm tốt nhất và nâng cấp hệ thống, Retail ERP Storefront hiện đang tạm dừng nhận đơn hàng. Chúng tôi sẽ trở lại trong thời gian sớm nhất.'}
+            {t('common.maintenanceMessage') || 'Để đảm bảo trải nghiệm tốt nhất và nâng cấp hệ thống, Lotte Mart Storefront hiện đang tạm dừng nhận đơn hàng. Chúng tôi sẽ trở lại trong thời gian sớm nhất.'}
           </p>
           <button onClick={() => navigate('/home')} className="bg-primary text-white px-8 py-3 rounded-xl font-bold hover:opacity-90 transition-opacity">
             {t('common.backToHome') || 'Về Trang Chủ'}
@@ -502,7 +517,7 @@ const Checkout: React.FC = () => {
 
   if (items.length === 0 && checkoutSource !== 'buy_now') {
     return (
-      <div className="max-w-300 mx-auto py-20 text-center">
+      <div className="max-w-7xl mx-auto py-20 text-center">
         <h2 className="text-2xl font-bold mb-4">Giỏ hàng trống</h2>
         <p className="text-slate-500 mb-6">Bạn chưa chọn sản phẩm nào để thanh toán.</p>
         <button onClick={() => navigate('/products')} className="bg-primary text-white px-6 py-2 rounded">Tiếp tục mua sắm</button>
@@ -512,7 +527,7 @@ const Checkout: React.FC = () => {
 
   if (items.length === 0 && checkoutSource === 'buy_now') {
     return (
-      <div className="max-w-300 mx-auto py-20 text-center">
+      <div className="max-w-7xl mx-auto py-20 text-center">
         <h2 className="text-2xl font-bold mb-4">Không tìm thấy sản phẩm</h2>
         <p className="text-slate-500 mb-6">Phiên mua ngay đã hết hạn. Vui lòng chọn lại sản phẩm.</p>
         <button onClick={() => navigate('/products')} className="bg-primary text-white px-6 py-2 rounded">Tiếp tục mua sắm</button>
@@ -521,7 +536,7 @@ const Checkout: React.FC = () => {
   }
 
   return (
-    <div className="max-w-300 mx-auto pb-32 bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 antialiased relative">
+    <div className="max-w-7xl mx-auto pb-32 bg-slate-50 dark:bg-slate-950 font-display text-slate-900 dark:text-slate-100 antialiased relative">
       <main className="px-4 py-6 grid grid-cols-1 lg:grid-cols-3 gap-8">
         
         {/* Left Column */}
@@ -560,7 +575,7 @@ const Checkout: React.FC = () => {
             ) : (
               <div className="bg-white dark:bg-slate-800 p-8 rounded-xl text-center border-2 border-dashed border-primary/30">
                 <p className="text-slate-500 mb-4">Bạn chưa có địa chỉ nhận hàng nào</p>
-                <button onClick={() => setShowAddressForm(true)} className="btn-primary">
+                <button onClick={() => setShowAddressForm(true)} className="inline-flex items-center justify-center gap-2 px-6 py-2.5 bg-primary hover:bg-primary/90 text-white font-bold rounded-xl shadow-sm transition-colors">
                   + Thêm địa chỉ mới
                 </button>
               </div>
@@ -689,7 +704,7 @@ const Checkout: React.FC = () => {
                 const isInactive = !bp || bp.is_available === false || !bp.product || bp.product.is_active === false;
                 
                 const productName = bp?.product?.name || item.product_name || 'Sản phẩm không rõ';
-                const productImage = bp?.product?.images?.[0] || item.product_image || 'https://via.placeholder.com/150';
+                const productImage = resolveImageUrl(bp?.product?.images?.[0] || item.product_image || '');
                 const promoItem = promoData?.items?.find((i: any) => String(i.branch_product_id) === String(item.branch_product_id));
 
                 return (
@@ -698,6 +713,10 @@ const Checkout: React.FC = () => {
                       className={`w-16 h-16 object-cover rounded-lg border border-slate-200 dark:border-slate-700 ${(isOutOfStock || isInactive) ? 'grayscale opacity-50' : ''}`}
                       src={productImage}
                       alt={productName}
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (img.src !== fallbackProductImage) img.src = fallbackProductImage;
+                      }}
                     />
                     <div className="grow min-w-0 w-full">
                       <h4 className={`font-medium truncate ${isOutOfStock || isInactive ? 'text-slate-400 line-through' : 'text-slate-900 dark:text-white'}`}>{productName}</h4>
@@ -853,7 +872,7 @@ const Checkout: React.FC = () => {
                   <p className="text-xs text-slate-500 mt-1">{t('support.checkoutHelpDesc')}</p>
                   <div className="text-xs text-slate-600 mt-2">
                     <div>📞 {settings?.support_phone || '1800 599 907'}</div>
-                    <div>✉️ {settings?.support_email || 'cskh@retail-erp.local'}</div>
+                    <div>✉️ {settings?.support_email || 'cskh@lottemart.vn'}</div>
                   </div>
                   <Link to="/account/support" className="inline-flex items-center gap-1 text-xs font-bold text-primary mt-3">
                     {t('support.checkoutHelpCta')}
@@ -866,11 +885,11 @@ const Checkout: React.FC = () => {
             {/* Desktop primary button */}
             <button
               onClick={handleProceedToPayment}
-              disabled={!isCheckoutPhoneValid || isSavingCheckoutPhone}
+              disabled={!isCheckoutPhoneValid || isSavingCheckoutPhone || isSubmitting}
               className="hidden md:flex w-full h-14 bg-primary text-white rounded-xl font-bold text-lg shadow-lg shadow-primary/30 hover:bg-primary/90 items-center justify-center gap-2 uppercase tracking-wide disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <span className="material-symbols-outlined">payments</span>
-              {isSavingCheckoutPhone ? 'ĐANG LƯU SỐ ĐIỆN THOẠI...' : 'CHỌN PHƯƠNG THỨC THANH TOÁN'}
+              {isSavingCheckoutPhone ? 'ĐANG LƯU SỐ ĐIỆN THOẠI...' : isSubmitting ? 'ĐANG XỬ LÝ...' : 'CHỌN PHƯƠNG THỨC THANH TOÁN'}
             </button>
           </div>
         </div>
@@ -884,11 +903,11 @@ const Checkout: React.FC = () => {
         </div>
         <button
           onClick={handleProceedToPayment}
-          disabled={!isCheckoutPhoneValid || isSavingCheckoutPhone}
+          disabled={!isCheckoutPhoneValid || isSavingCheckoutPhone || isSubmitting}
           className="grow sm:flex-initial h-14 bg-primary text-white rounded-xl font-bold text-base shadow-lg shadow-primary/30 hover:bg-primary/90 flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
         >
           <span className="material-symbols-outlined">payments</span>
-          {isSavingCheckoutPhone ? 'Đang lưu số điện thoại...' : 'Khách thanh toán'}
+          {isSavingCheckoutPhone ? 'Đang lưu số điện thoại...' : isSubmitting ? 'Đang xử lý...' : 'Khách thanh toán'}
         </button>
       </div>
 

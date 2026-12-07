@@ -7,6 +7,7 @@ import { register, loginWithGoogle, clearAuthMessages, hydrateOAuthSession, veri
 import { setupGoogleSignIn } from '../utils/googleIdentity';
 import { authService } from '../services/authService';
 import { toast } from '../components/Toast/toastEvent';
+import BrandLogo from '../components/BrandLogo';
 
 const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const phoneRegex = /^(?:\+84|0)(3[2-9]|5[6|8|9]|7[0|6-9]|8[1-9]|9[0-9])[0-9]{7}$/;
@@ -47,6 +48,8 @@ const Register: React.FC = () => {
     if (
       redirect &&
       redirect.startsWith('/') &&
+      !redirect.startsWith('//') &&
+      !redirect.startsWith('/admin') &&
       redirect !== '/login' &&
       redirect !== '/register' &&
       !redirect.includes('redirect=')
@@ -279,44 +282,37 @@ const Register: React.FC = () => {
   return (
     <div className="flex min-h-screen w-full bg-background-light dark:bg-background-dark font-display text-slate-900 dark:text-slate-100 antialiased">
       {/* Left Side: Brand Illustration (Desktop Only) */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-primary items-center justify-center p-12 overflow-hidden">
+      <div className="hidden lg:flex lg:w-1/2 relative bg-gradient-to-br from-[#C1121F] via-[#9B0E17] to-slate-950 items-center justify-center p-12 overflow-hidden">
         <div className="absolute inset-0 opacity-10">
           <div className="absolute top-0 left-0 w-64 h-64 bg-white rounded-full -translate-x-1/2 -translate-y-1/2" />
           <div className="absolute bottom-0 right-0 w-96 h-96 bg-white rounded-full translate-x-1/3 translate-y-1/3" />
         </div>
         <div className="relative z-10 max-w-lg text-center">
           <div className="mb-8 flex justify-center">
-            <div className="bg-white p-6 rounded-3xl shadow-2xl">
-              <svg className="w-20 h-20 text-primary" fill="currentColor" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
-                <path d="M36.7273 44C33.9891 44 31.6043 39.8386 30.3636 33.69C29.123 39.8386 26.7382 44 24 44C21.2618 44 18.877 39.8386 17.6364 33.69C16.3957 39.8386 14.0109 44 11.2727 44C7.25611 44 4 35.0457 4 24C4 12.9543 7.25611 4 11.2727 4C14.0109 4 16.3957 8.16144 17.6364 14.31C18.877 8.16144 21.2618 4 24 4C26.7382 4 29.123 8.16144 30.3636 14.31C31.6043 8.16144 33.9891 4 36.7273 4C40.7439 4 44 12.9543 44 24C44 35.0457 40.7439 44 36.7273 44Z" />
-              </svg>
+            <div className="bg-white/15 backdrop-blur-md p-4 rounded-3xl shadow-2xl border border-white/25">
+              <img src="/logo-mark.png" alt="LOTTE Mart" className="w-20 h-20 rounded-2xl object-cover shadow-md" />
             </div>
           </div>
-          <h1 className="text-white text-5xl font-extrabold leading-tight mb-6">{t('auth.registerBannerTitle')}</h1>
-          <p className="text-white/80 text-xl font-medium mb-12">
+          <h1 className="text-white text-4xl xl:text-5xl font-extrabold leading-tight mb-5">{t('auth.registerBannerTitle')}</h1>
+          <p className="text-white/85 text-base xl:text-lg font-medium mb-10 leading-relaxed">
             Hàng ngàn ưu đãi hấp dẫn đang chờ đón bạn. Đăng ký ngay để trải nghiệm dịch vụ đi chợ online tiện lợi nhất.
           </p>
           <div className="relative w-full aspect-video rounded-2xl overflow-hidden shadow-2xl border-4 border-white/20">
             <img
               className="w-full h-full object-cover"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuAVR47ZiZv9W-cMLQQ1YDNhOFX-yRNEarslAQ8iQgfE9OrzeOJFtUcVJJFIgE3Onhv3IlqlINgnjqcL1t5qab9zg1fu4pLwyuTl8vFbCxS8gWnTyIqvnm4PtAM7uINY9Dzq1DiIBRNnoztVOL24Upx5ztYuKN1SwaBtoCHdcQr5pm4S52M6nCLP8UOmD-Tir7mEouSGsm-eGIHZPwaoZjm8i0kZ1k0kUI6FPJiVmR-kKTwkkS8-QmUN5IivJO8mCvdUci3Sd-eQDDk"
-              alt="A modern bright grocery store aisle with fresh produce"
+              src="https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=80"
+              alt="Siêu thị LOTTE Mart tươi ngon mỗi ngày"
             />
           </div>
         </div>
       </div>
 
-      {/* Right Side: Registration Form - CĂN GIỮA HOÀN HẢO */}
-      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center p-6 sm:p-12 md:p-20 overflow-y-auto bg-white dark:bg-background-dark">
+      {/* Right Side: Registration Form */}
+      <div className="w-full lg:w-1/2 flex flex-col items-center justify-center p-6 sm:p-12 md:p-16 overflow-y-auto bg-white dark:bg-slate-950">
         <div className="w-full max-w-md flex flex-col items-center">
           {/* Header Mobile Logo */}
-          <div className="lg:hidden flex items-center gap-3 mb-10">
-            <div className="text-primary size-8">
-              <svg fill="currentColor" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
-                <path d="M36.7273 44C33.9891 44 31.6043 39.8386 30.3636 33.69C29.123 39.8386 26.7382 44 24 44C21.2618 44 18.877 39.8386 17.6364 33.69C16.3957 39.8386 14.0109 44 11.2727 44C7.25611 44 4 35.0457 4 24C4 12.9543 7.25611 4 11.2727 4C14.0109 4 16.3957 8.16144 17.6364 14.31C18.877 8.16144 21.2618 4 24 4C26.7382 4 29.123 8.16144 30.3636 14.31C31.6043 8.16144 33.9891 4 36.7273 4C40.7439 4 44 12.9543 44 24C44 35.0457 40.7439 44 36.7273 44Z" />
-              </svg>
-            </div>
-            <span className="text-2xl font-black text-primary">Retail ERP</span>
+          <div className="lg:hidden mb-8">
+            <BrandLogo variant="onLight" size="lg" subtitle="Siêu thị trực tuyến" />
           </div>
 
           <div className="mb-8 text-center">
@@ -339,9 +335,9 @@ const Register: React.FC = () => {
                   <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
                   <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
                 </svg>
-                <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{socialLoading === 'google' ? 'Đang mở Google...' : 'Continue with Google'}</span>
+                <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{socialLoading === 'google' ? 'Đang mở...' : 'Google'}</span>
                 
-                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, opacity: 0.01, cursor: 'pointer', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 50, opacity: 0, cursor: 'pointer', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <div id="google-login-btn-container" style={{ transform: 'scale(3)', transformOrigin: 'center' }}></div>
                 </div>
               </div>
@@ -356,10 +352,10 @@ const Register: React.FC = () => {
               disabled={authState.loading || socialLoading !== null}
               className="flex items-center justify-center gap-3 h-[48px] px-4 border border-slate-200 dark:border-slate-700 rounded-xl bg-white hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-60"
             >
-              <svg className="h-5 w-5" fill="#1877F2" viewBox="0 0 24 24">
+              <svg className="h-5 w-5 shrink-0" fill="#1877F2" viewBox="0 0 24 24">
                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.469h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.469h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
               </svg>
-              <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">{socialLoading === 'facebook' ? 'Đang mở Facebook...' : 'Continue with Facebook'}</span>
+              <span className="text-sm font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{socialLoading === 'facebook' ? 'Đang mở...' : 'Facebook'}</span>
             </button>
           </div>
 
@@ -559,13 +555,13 @@ const Register: React.FC = () => {
                 <div>
                   <span className="text-sm text-slate-600 dark:text-slate-400 leading-tight">
                     {t('auth.iAgree')}{' '}
-                    <a className="text-primary font-bold hover:underline" href="#">
+                    <Link className="text-primary font-bold hover:underline" to="/about">
                       Điều khoản dịch vụ
-                    </a>{' '}
+                    </Link>{' '}
                     và{' '}
-                    <a className="text-primary font-bold hover:underline" href="#">
+                    <Link className="text-primary font-bold hover:underline" to="/account/support">
                       Chính sách bảo mật
-                    </a>{' '}
+                    </Link>{' '}
                     {t('auth.ofLotteMart')}
                   </span>
                   {errors.terms && <div className="text-red-500 text-xs mt-1">{errors.terms}</div>}
@@ -580,10 +576,6 @@ const Register: React.FC = () => {
               {authState.loading ? 'Đang tạo tài khoản...' : 'Đăng ký tài khoản'}
             </button>
           </form>
-
-          <footer className="mt-12 text-center text-sm text-slate-400">
-            © 2024 Retail ERP. Bảo lưu mọi quyền.
-          </footer>
         </div>
       </div>
 

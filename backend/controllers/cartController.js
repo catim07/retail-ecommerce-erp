@@ -1,32 +1,50 @@
+import mongoose from 'mongoose';
 import Cart from '../models/Cart.js';
 import BranchProduct from '../models/BranchProduct.js';
 import Product from '../models/Product.js';
-import { resolveEffectivePrice, resolveProductPricing } from '../services/pricingResolverService.js';
+import { resolveProductPricing } from '../services/pricingResolverService.js';
 
-const toSafeInteger = (value) => {
+const normalizeBranchIdStr = (id) => {
+  if (id === null || id === undefined) return '';
+  const str = String(id).trim();
+  if (str === 'HCM01' || str === '1') return '000000000000000000000001';
+  return str;
+};
+
+const parsePositiveInteger = (value) => {
+  if (typeof value === 'boolean' || value === null || value === undefined || value === '') {
+    return NaN;
+  }
   const parsed = Number(value);
-  return Number.isFinite(parsed) ? Math.floor(parsed) : NaN;
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < 1) {
+    return NaN;
+  }
+  return parsed;
 };
 
 const normalizeQuantity = (value, maxStock, maxLimit) => {
-  let safeValue = Math.max(1, toSafeInteger(value));
-  if (!Number.isFinite(safeValue)) return { quantity: NaN, maxAllowed: null, wasClamped: false };
+  const safeValue = parsePositiveInteger(value);
+  if (!Number.isFinite(safeValue)) return { quantity: NaN, maxAllowed: 0, wasClamped: false };
 
   const stockValue = Number(maxStock);
   const limitValue = Number(maxLimit);
-  const normalizedMaxStock = Number.isFinite(stockValue) ? Math.max(0, stockValue) : 0;
-  const normalizedMaxLimit = Number.isFinite(limitValue) ? Math.max(1, limitValue) : 99;
-  const maxAllowed = normalizedMaxStock > 0
-    ? Math.min(normalizedMaxStock, normalizedMaxLimit)
-    : normalizedMaxLimit;
+  const normalizedMaxStock = Number.isFinite(stockValue) ? Math.max(0, Math.floor(stockValue)) : 0;
+  const normalizedMaxLimit = Number.isFinite(limitValue) && limitValue > 0 ? Math.floor(limitValue) : 99;
 
+  if (normalizedMaxStock <= 0) {
+    return { quantity: 0, maxAllowed: 0, wasClamped: true };
+  }
+
+  const maxAllowed = Math.min(normalizedMaxStock, normalizedMaxLimit);
+
+  let finalQty = safeValue;
   let wasClamped = false;
-  if (safeValue > maxAllowed) {
-    safeValue = maxAllowed;
+  if (finalQty > maxAllowed) {
+    finalQty = maxAllowed;
     wasClamped = true;
   }
 
-  return { quantity: safeValue, maxAllowed, wasClamped };
+  return { quantity: finalQty, maxAllowed, wasClamped };
 };
 
 // Helper to populate branchProduct and product info dynamically
@@ -135,13 +153,33 @@ export const getAllBranchCarts = async (req, res) => {
 export const addItem = async (req, res) => {
   try {
     const userId = req.userId;
-    const { branch_id, branch_product_id, quantity = 1, price = 0, unit_price, product_name, product_image } = req.body;
+    const { branch_id, branch_product_id, quantity = 1 } = req.body;
 
     if (!branch_id) {
       return res.status(400).json({ success: false, message: 'branch_id is required' });
     }
-    if (!branch_product_id) {
-      return res.status(400).json({ success: false, message: 'branch_product_id is required' });
+    if (!branch_product_id || !mongoose.Types.ObjectId.isValid(String(branch_product_id))) {
+      return res.status(400).json({ success: false, message: 'branch_product_id không hợp lệ' });
+    }
+
+    const baseQuantity = parsePositiveInteger(quantity);
+    if (!Number.isFinite(baseQuantity)) {
+      return res.status(400).json({ success: false, message: 'Số lượng phải là số nguyên dương (>= 1)' });
+    }
+
+    const branchProduct = await BranchProduct.findById(branch_product_id).lean();
+    if (!branchProduct) {
+      return res.status(404).json({ success: false, message: 'Branch product not found' });
+    }
+
+    // Validate item belongs to the requested branch
+    if (normalizeBranchIdStr(branchProduct.branch_id) !== normalizeBranchIdStr(branch_id)) {
+      return res.status(400).json({ success: false, message: 'Sản phẩm không thuộc chi nhánh đã chọn' });
+    }
+
+    // Reject unavailable or out-of-stock products
+    if (!branchProduct.is_available || Number(branchProduct.stock) <= 0) {
+      return res.status(400).json({ success: false, message: 'Sản phẩm hiện đã hết hàng tại chi nhánh này' });
     }
 
     // Detect cross-branch conflict
@@ -164,14 +202,18 @@ export const addItem = async (req, res) => {
       cart = new Cart({ user_id: userId, branch_id, items: [] });
     }
 
-    const branchProduct = await BranchProduct.findById(branch_product_id).lean();
-    if (!branchProduct) {
-      return res.status(404).json({ success: false, message: 'Branch product not found' });
-    }
-
-    const baseQuantity = toSafeInteger(quantity);
-    if (!Number.isFinite(baseQuantity) || baseQuantity < 1) {
-      return res.status(400).json({ success: false, message: 'quantity must be a positive number' });
+    // Always resolve price & product metadata strictly server-side (never trust client price)
+    let resolvedPrice = Number(branchProduct.price || 0);
+    let resolvedName = '';
+    let resolvedImage = '';
+    if (branchProduct.product_id) {
+      const product = await Product.findById(branchProduct.product_id).lean();
+      if (product) {
+        resolvedName = product.name || product.product_name || '';
+        resolvedImage = product.thumbnail || product.image || product.product_image || '';
+        const pricingResolved = await resolveProductPricing(product, branchProduct, branch_id, { now: new Date() });
+        resolvedPrice = Number(pricingResolved.effective_price ?? branchProduct.price ?? 0);
+      }
     }
 
     const existing = cart.items.find(i => String(i.branch_product_id) === String(branch_product_id));
@@ -179,31 +221,31 @@ export const addItem = async (req, res) => {
     let maxAllowed = null;
 
     if (existing) {
-      const normalized = normalizeQuantity(existing.quantity + baseQuantity, branchProduct.stock, branchProduct.max_purchase_limit);
-      if (!Number.isFinite(normalized.quantity)) {
-        return res.status(400).json({ success: false, message: 'quantity must be a positive number' });
+      const normalized = normalizeQuantity(Number(existing.quantity || 0) + baseQuantity, branchProduct.stock, branchProduct.max_purchase_limit);
+      if (!Number.isFinite(normalized.quantity) || normalized.quantity < 1) {
+        return res.status(400).json({ success: false, message: 'Sản phẩm hiện đã hết hàng tại chi nhánh này' });
       }
       existing.quantity = normalized.quantity;
       wasClamped = normalized.wasClamped;
       maxAllowed = normalized.maxAllowed;
-      existing.price = price || existing.price;
-      existing.unit_price = unit_price || price || existing.unit_price;
-      if (product_name) existing.product_name = product_name;
-      if (product_image) existing.product_image = product_image;
+      existing.price = resolvedPrice;
+      existing.unit_price = resolvedPrice;
+      if (resolvedName) existing.product_name = resolvedName;
+      if (resolvedImage) existing.product_image = resolvedImage;
     } else {
       const normalized = normalizeQuantity(baseQuantity, branchProduct.stock, branchProduct.max_purchase_limit);
-      if (!Number.isFinite(normalized.quantity)) {
-        return res.status(400).json({ success: false, message: 'quantity must be a positive number' });
+      if (!Number.isFinite(normalized.quantity) || normalized.quantity < 1) {
+        return res.status(400).json({ success: false, message: 'Sản phẩm hiện đã hết hàng tại chi nhánh này' });
       }
       wasClamped = normalized.wasClamped;
       maxAllowed = normalized.maxAllowed;
       cart.items.push({
         branch_product_id,
         quantity: normalized.quantity,
-        price,
-        unit_price: unit_price || price,
-        product_name: product_name || '',
-        product_image: product_image || '',
+        price: resolvedPrice,
+        unit_price: resolvedPrice,
+        product_name: resolvedName,
+        product_image: resolvedImage,
       });
     }
     await cart.save();
@@ -234,6 +276,14 @@ export const updateItem = async (req, res) => {
     if (!branch_id) {
       return res.status(400).json({ success: false, message: 'branch_id is required' });
     }
+    if (!branchProductId || !mongoose.Types.ObjectId.isValid(String(branchProductId))) {
+      return res.status(400).json({ success: false, message: 'branch_product_id không hợp lệ' });
+    }
+
+    const baseQuantity = parsePositiveInteger(quantity);
+    if (!Number.isFinite(baseQuantity)) {
+      return res.status(400).json({ success: false, message: 'Số lượng phải là số nguyên dương (>= 1)' });
+    }
 
     const cart = await Cart.findOne({ user_id: userId, branch_id });
     if (!cart) return res.status(404).json({ success: false, message: 'Cart not found' });
@@ -241,22 +291,33 @@ export const updateItem = async (req, res) => {
     const item = cart.items.find(i => String(i.branch_product_id) === String(branchProductId));
     if (!item) return res.status(404).json({ success: false, message: 'Item not found in cart' });
 
-    const baseQuantity = toSafeInteger(quantity);
-    if (!Number.isFinite(baseQuantity) || baseQuantity < 1) {
-      return res.status(400).json({ success: false, message: 'quantity must be a positive number' });
-    }
-
     const branchProduct = await BranchProduct.findById(branchProductId).lean();
     if (!branchProduct) {
       return res.status(404).json({ success: false, message: 'Branch product not found' });
     }
 
+    if (normalizeBranchIdStr(branchProduct.branch_id) !== normalizeBranchIdStr(branch_id)) {
+      return res.status(400).json({ success: false, message: 'Sản phẩm không thuộc chi nhánh đã chọn' });
+    }
+
+    if (!branchProduct.is_available || Number(branchProduct.stock) <= 0) {
+      return res.status(400).json({ success: false, message: 'Sản phẩm hiện đã hết hàng tại chi nhánh này' });
+    }
+
     const normalized = normalizeQuantity(baseQuantity, branchProduct.stock, branchProduct.max_purchase_limit);
-    if (!Number.isFinite(normalized.quantity)) {
-      return res.status(400).json({ success: false, message: 'quantity must be a positive number' });
+    if (!Number.isFinite(normalized.quantity) || normalized.quantity < 1) {
+      return res.status(400).json({ success: false, message: 'Sản phẩm hiện đã hết hàng tại chi nhánh này' });
     }
 
     item.quantity = normalized.quantity;
+    if (branchProduct.product_id) {
+      const product = await Product.findById(branchProduct.product_id).lean();
+      if (product) {
+        const pricingResolved = await resolveProductPricing(product, branchProduct, branch_id, { now: new Date() });
+        item.price = Number(pricingResolved.effective_price ?? branchProduct.price ?? 0);
+        item.unit_price = item.price;
+      }
+    }
     await cart.save();
     
     const populatedCart = await populateCartItems(cart);

@@ -1,20 +1,32 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '../../components/Toast/toastEvent';
 import { dataService } from '../../services/dataService';
 import httpClient from '../../api/httpClient';
+import { resolveImageUrl } from '../../utils/imageUrl';
 import { useTranslation } from 'react-i18next';
+
+const detectFaviconMimeType = (url: string): string => {
+  const clean = url.split('?')[0].split('#')[0].toLowerCase();
+  if (clean.endsWith('.svg')) return 'image/svg+xml';
+  if (clean.endsWith('.ico')) return 'image/x-icon';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg';
+  return 'image/png';
+};
 
 /** Apply a favicon URL to the browser tab immediately, with cache-busting */
 const applyFaviconToDom = (url: string) => {
-  // Strip any existing query params, then add a fresh cache-buster
-  const clean = url.split('?')[0];
+  const trimmed = String(url || '').trim();
+  const isLocalPublicAsset = trimmed === '/favicon.ico' || trimmed === '/logo-mark.png' || trimmed === '/favicon.svg';
+  const resolved = !trimmed ? '/logo-mark.png' : isLocalPublicAsset ? trimmed : resolveImageUrl(trimmed);
+  const clean = resolved.split('?')[0];
   const bustUrl = `${clean}?v=${Date.now()}`;
   // Remove ALL existing favicon links so the browser cannot serve a stale icon
   document.querySelectorAll("link[rel='icon'], link[rel='shortcut icon']").forEach(el => el.remove());
   const link = document.createElement('link');
   link.id = 'dynamic-favicon';
   link.rel = 'icon';
-  link.type = 'image/png';
+  link.type = detectFaviconMimeType(clean);
   link.href = bustUrl;
   document.head.appendChild(link);
 };
@@ -45,8 +57,16 @@ const AdminSystemSettings: React.FC = () => {
 
   // ── Favicon upload handler ────────────────────────────────────
   const handleFaviconUpload = async (file: File) => {
-    const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/x-icon', 'image/vnd.microsoft.icon'];
-    if (!ALLOWED.includes(file.type) && !file.name.endsWith('.ico')) {
+    const ALLOWED = [
+      'image/svg+xml',
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'image/x-icon',
+      'image/vnd.microsoft.icon',
+    ];
+    const lowerName = file.name.toLowerCase();
+    if (!ALLOWED.includes(file.type) && !lowerName.endsWith('.ico') && !lowerName.endsWith('.svg')) {
       toast.error(t('adminSettings.faviconInvalidType'));
       return;
     }
@@ -93,7 +113,7 @@ const AdminSystemSettings: React.FC = () => {
 
   const fetchHealth = async () => {
     try {
-      const res = await httpClient.get('/api/health');
+      const res = await httpClient.get('/health');
       if (res?.data) {
         setHealth(res.data);
       }
@@ -304,17 +324,17 @@ const AdminSystemSettings: React.FC = () => {
                               </div>
                               <div className="flex-1 bg-white rounded px-2 py-0.5 flex items-center gap-1.5 min-w-0">
                                 {settings.favicon_url ? (
-                                  <img src={`${settings.favicon_url}?v=${Date.now()}`} alt="" className="w-3.5 h-3.5 object-contain flex-shrink-0" />
+                                  <img src={`${resolveImageUrl(settings.favicon_url)}?v=${Date.now()}`} alt="" className="w-3.5 h-3.5 object-contain flex-shrink-0" />
                                 ) : (
                                   <span className="material-symbols-outlined text-slate-300 text-[14px] flex-shrink-0">language</span>
                                 )}
-                                <span className="text-[9px] text-slate-500 font-medium truncate">Retail ERP</span>
+                                <span className="text-[9px] text-slate-500 font-medium truncate">LOTTE Mart</span>
                               </div>
                             </div>
                             {/* Page area */}
                             <div className="bg-white h-14 flex items-center justify-center">
                               {settings.favicon_url ? (
-                                <img src={`${settings.favicon_url}?v=${Date.now()}`} alt="Favicon" className="w-10 h-10 object-contain" />
+                                <img src={`${resolveImageUrl(settings.favicon_url)}?v=${Date.now()}`} alt="Favicon" className="w-10 h-10 object-contain" />
                               ) : (
                                 <span className="text-[10px] text-slate-300 font-medium">No icon</span>
                               )}
@@ -374,7 +394,7 @@ const AdminSystemSettings: React.FC = () => {
                         </div>
                       </div>
                     </div>
-                    <input ref={faviconInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico" className="hidden"
+                    <input ref={faviconInputRef} type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp,image/x-icon,.svg,.ico" className="hidden"
                       onChange={e => { const f = e.target.files?.[0]; if (f) handleFaviconUpload(f); }} />
                   </div>
 
@@ -382,19 +402,19 @@ const AdminSystemSettings: React.FC = () => {
                   <div className="grid grid-cols-2 gap-6">
                     <div className="col-span-2 md:col-span-1 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.systemName')}</label>
-                      <input className={inputCls} type="text" placeholder="VD: Retail ERP Online" value={settings.system_name || ''} onChange={e => handleSettingChange('system_name', e.target.value)} />
+                      <input className={inputCls} type="text" placeholder="VD: Lotte Mart Online" value={settings.system_name || ''} onChange={e => handleSettingChange('system_name', e.target.value)} />
                     </div>
                     <div className="col-span-2 md:col-span-1 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.brandName')}</label>
-                      <input className={inputCls} placeholder="VD: Retail ERP" value={settings.brand_name || ''} onChange={e => handleSettingChange('brand_name', e.target.value)} />
+                      <input className={inputCls} placeholder="VD: LOTTE Mart" value={settings.brand_name || ''} onChange={e => handleSettingChange('brand_name', e.target.value)} />
                     </div>
                     <div className="col-span-2 md:col-span-1 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.headerLogoText')}</label>
-                      <input className={inputCls} placeholder="VD: Retail ERP" value={settings.header_logo_text || ''} onChange={e => handleSettingChange('header_logo_text', e.target.value)} />
+                      <input className={inputCls} placeholder="VD: LOTTE Mart" value={settings.header_logo_text || ''} onChange={e => handleSettingChange('header_logo_text', e.target.value)} />
                     </div>
                     <div className="col-span-2 md:col-span-1 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.supportEmail')}</label>
-                      <input className={inputCls} type="email" placeholder="VD: support@retail-erp.local" value={settings.support_email || ''} onChange={e => handleSettingChange('support_email', e.target.value)} />
+                      <input className={inputCls} type="email" placeholder="VD: support@lottemart.vn" value={settings.support_email || ''} onChange={e => handleSettingChange('support_email', e.target.value)} />
                     </div>
                     <div className="col-span-2 space-y-1.5">
                       <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.hotline')}</label>
@@ -406,23 +426,46 @@ const AdminSystemSettings: React.FC = () => {
             )}
 
             {activeTab === 'orders' && (
-              <div className="bg-surface-container-lowest p-8 rounded-2xl shadow-sm border border-slate-100">
-                <div className="flex items-center gap-3 mb-6 border-b border-slate-50 pb-4">
-                  <div className="w-2 h-6 bg-orange-500 rounded-full"></div>
-                  <h3 className="text-xl font-bold uppercase tracking-tight">{t('adminSettings.sectionOrders')}</h3>
+              <div className="bg-surface-container-lowest p-8 rounded-2xl shadow-sm border border-slate-100 space-y-8">
+                <div>
+                  <div className="flex items-center gap-3 mb-6 border-b border-slate-50 pb-4">
+                    <div className="w-2 h-6 bg-orange-500 rounded-full"></div>
+                    <h3 className="text-xl font-bold uppercase tracking-tight">{t('adminSettings.sectionOrders')}</h3>
+                  </div>
+                  <div className="grid grid-cols-2 gap-6">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.shippingFee')}</label>
+                      <input className={inputCls} type="number" value={settings.default_shipping_fee || 0} onChange={e => handleSettingChange('default_shipping_fee', Number(e.target.value))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.freeShipThreshold')}</label>
+                      <input className={inputCls} type="number" value={settings.free_shipping_threshold || 0} onChange={e => handleSettingChange('free_shipping_threshold', Number(e.target.value))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.vatRate')}</label>
+                      <input className={inputCls} type="number" value={settings.vat_rate || 0} onChange={e => handleSettingChange('vat_rate', Number(e.target.value))} />
+                    </div>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-6">
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.shippingFee')}</label>
-                    <input className={inputCls} type="number" value={settings.default_shipping_fee || 0} onChange={e => handleSettingChange('default_shipping_fee', Number(e.target.value))} />
+
+                <div>
+                  <div className="flex items-center gap-3 mb-6 border-b border-slate-50 pb-4">
+                    <div className="w-2 h-6 bg-indigo-500 rounded-full"></div>
+                    <h3 className="text-xl font-bold uppercase tracking-tight">Cấu hình Giao hàng & Quãng đường</h3>
                   </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.freeShipThreshold')}</label>
-                    <input className={inputCls} type="number" value={settings.free_shipping_threshold || 0} onChange={e => handleSettingChange('free_shipping_threshold', Number(e.target.value))} />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-[11px] font-black uppercase tracking-wider text-secondary">{t('adminSettings.vatRate')}</label>
-                    <input className={inputCls} type="number" value={settings.vat_rate || 0} onChange={e => handleSettingChange('vat_rate', Number(e.target.value))} />
+                  <div className="grid grid-cols-2 gap-6">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-secondary">Phí giao hàng mỗi km (VND/km)</label>
+                      <input className={inputCls} type="number" value={settings.shipping_fee_per_km || 0} onChange={e => handleSettingChange('shipping_fee_per_km', Number(e.target.value))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-secondary">Phí giao hàng tối thiểu (VND)</label>
+                      <input className={inputCls} type="number" value={settings.shipping_fee_min || 0} onChange={e => handleSettingChange('shipping_fee_min', Number(e.target.value))} />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-secondary">Phí giao hàng tối đa (VND)</label>
+                      <input className={inputCls} type="number" value={settings.shipping_fee_max || 0} onChange={e => handleSettingChange('shipping_fee_max', Number(e.target.value))} />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -460,7 +503,7 @@ const AdminSystemSettings: React.FC = () => {
                     <span className="w-2.5 h-2.5 rounded-full bg-amber-400 block"></span>
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 block"></span>
                   </div>
-                  <span className="text-white/80 text-xs font-bold tracking-wide">Retail ERP Core</span>
+                  <span className="text-white/80 text-xs font-bold tracking-wide">Lotte Mart Core</span>
                 </div>
                 <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full tracking-wide flex items-center gap-1 ${
                   health?.status === 'OK' ? 'text-emerald-400 bg-emerald-500/15' : 'text-rose-400 bg-rose-500/15'
@@ -573,7 +616,7 @@ const AdminSystemSettings: React.FC = () => {
                     {modalType === 'enable' ? 'Xác nhận kích hoạt Chế độ Bảo trì' : 'Xác nhận tắt Chế độ Bảo trì'}
                   </h3>
                   <p className="text-xs text-slate-400 mt-1 uppercase font-bold tracking-wider">
-                    {modalType === 'enable' ? 'Retail ERP Safety Alert' : 'System Restore Operation'}
+                    {modalType === 'enable' ? 'Lotte Mart Safety Alert' : 'System Restore Operation'}
                   </p>
                 </div>
               </div>

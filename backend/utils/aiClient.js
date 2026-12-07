@@ -132,7 +132,7 @@ export const callOpenRouter = async (messages, options = {}, isJson = false) => 
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${apiKey}`,
           'HTTP-Referer': process.env.FRONTEND_URL || 'http://localhost:5173',
-          'X-Title': 'Retail ERP',
+          'X-Title': 'Lotte Mart E-Commerce',
         },
         body: JSON.stringify(body),
         signal: controller.signal,

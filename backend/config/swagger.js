@@ -9,12 +9,12 @@ const options = {
   definition: {
     openapi: '3.0.0',
     info: {
-      title: 'Retail ERP API',
+      title: 'Lotte Mart API',
       version: '1.0.0',
       description: `
 ## Enterprise Ecommerce API
 
-Full-featured REST API for the Retail ERP ecommerce platform.
+Full-featured REST API for the Lotte Mart ecommerce platform.
 
 ### Features
 - **Authentication** — JWT + refresh token rotation + reuse detection
@@ -34,7 +34,7 @@ Authorization: Bearer <your-jwt-token>
 \`\`\`
       `,
       contact: {
-        name: 'Retail ERP Dev Team',
+        name: 'Lotte Mart Dev Team',
       },
     },
     servers: [
@@ -320,6 +320,10 @@ Authorization: Bearer <your-jwt-token>
 const swaggerSpec = swaggerJsdoc(options);
 
 export function setupSwagger(app) {
+  if (process.env.NODE_ENV === 'production') {
+    return;
+  }
+
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
     customCss: `
       .swagger-ui .topbar { background-color: #d32f2f; }

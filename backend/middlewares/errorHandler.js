@@ -28,11 +28,45 @@ let errorTimer = null;
  *   - SERVICE_UNAVAILABLE → show maintenance page
  *   - INTERNAL_ERROR      → show generic error boundary
  */
+const SENSITIVE_KEYS = new Set([
+  'password',
+  'currentpassword',
+  'newpassword',
+  'confirmpassword',
+  'otp',
+  'token',
+  'refreshtoken',
+  'accesstoken',
+  'card_number',
+  'cvv',
+  'card_number_encrypted',
+  'cvv_encrypted',
+  'totp_secret',
+  'backup_codes',
+]);
+
+const redactSensitiveData = (value, depth = 0) => {
+  if (value === null || value === undefined || depth > 5) return value;
+  if (Array.isArray(value)) return value.map((item) => redactSensitiveData(item, depth + 1));
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [key, val] of Object.entries(value)) {
+      if (SENSITIVE_KEYS.has(String(key).toLowerCase())) {
+        out[key] = '[REDACTED]';
+      } else {
+        out[key] = redactSensitiveData(val, depth + 1);
+      }
+    }
+    return out;
+  }
+  return value;
+};
+
 export const errorHandler = (err, req, res, _next) => {
-  logger.error(`[ERROR] ${req.method} ${req.originalUrl}: ${err.message}`, { 
-    requestId: req.id, 
+  logger.error(`[ERROR] ${req.method} ${req.originalUrl}: ${err.message}`, {
+    requestId: req.id,
     stack: err.stack,
-    body: req.body 
+    body: redactSensitiveData(req.body),
   });
   
   const status = err.status || err.statusCode || 500;
@@ -48,7 +82,7 @@ export const errorHandler = (err, req, res, _next) => {
   else if (status === 503) errorCode = 'SERVICE_UNAVAILABLE';
 
   // Report to DB circuit breaker on MongoDB errors
-  if (status === 500 && err.name === 'MongooseError' || err.name === 'MongoServerError') {
+  if (status === 500 && (err.name === 'MongooseError' || err.name === 'MongoServerError')) {
     reportDbError();
   }
 

@@ -84,14 +84,14 @@ const ProductCard: React.FC<ProductCardProps> = ({
         </span>
       </button>
 
-      <div className="relative w-full aspect-square overflow-hidden rounded-xl bg-slate-100">
+      <div className="relative w-full aspect-square overflow-hidden rounded-xl bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800">
         <img
           src={resolveImageUrl(product.image)}
           alt={safeName}
           onError={(e) => {
             (e.currentTarget as HTMLImageElement).src = fallbackProductImage;
           }}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          className="h-full w-full object-contain p-2 transition-transform duration-300 group-hover:scale-105"
           loading="lazy"
         />
       </div>
@@ -105,16 +105,25 @@ const ProductCard: React.FC<ProductCardProps> = ({
         <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 line-clamp-1">{product.categoryShop || t('common.other')}</p>
         <h3 className="mt-1 min-h-10 text-sm font-semibold leading-5 text-slate-900 line-clamp-2">{safeName}</h3>
 
-        <div className="mt-2 flex items-center gap-1 text-xs text-amber-500">
-          <span className="material-symbols-outlined text-[14px]">star</span>
-          <span className="font-semibold text-slate-700">{safeRating.toFixed(1)}</span>
-          <span className="ml-1 text-slate-500">{t('common.stock')}: {safeStock}</span>
+        <div className="mt-2 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1 text-amber-500">
+            <span className="material-symbols-outlined material-symbols-filled text-[14px]">star</span>
+            <span className="font-semibold text-slate-700">{safeRating.toFixed(1)}</span>
+          </div>
+          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider ${
+            isOutOfStock
+              ? 'bg-red-50 text-red-600 border border-red-100 dark:bg-red-950/20 dark:text-red-400'
+              : 'bg-emerald-50 text-emerald-700 border border-emerald-100 dark:bg-emerald-950/20 dark:text-emerald-400'
+          }`}>
+            <span className="w-1 h-1 rounded-full bg-current"></span>
+            {isOutOfStock ? t('common.outOfStock') : `${t('common.stock')}: ${safeStock}`}
+          </span>
         </div>
 
         <div className="mt-3 flex items-end gap-2">
-          <span className="text-lg font-extrabold text-primary">{safePrice.toLocaleString('vi-VN')}d</span>
+          <span className="text-lg font-extrabold text-primary">{safePrice.toLocaleString('vi-VN')}₫</span>
           {safeOriginal > safePrice && (
-            <span className="text-xs text-slate-400 line-through">{safeOriginal.toLocaleString('vi-VN')}d</span>
+            <span className="text-xs text-slate-400 line-through">{safeOriginal.toLocaleString('vi-VN')}₫</span>
           )}
         </div>
 

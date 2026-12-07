@@ -378,13 +378,26 @@ const AdminImportOrders: React.FC = () => {
 
   const selectedBranchName = useMemo(() => {
     if (!createBranchId) return '';
-    const matched = branches.find((b: any) => String(b._id || b.id) === String(createBranchId));
+    const matched = branches.find((b: any) => String(b.id || b._id) === String(createBranchId));
     return matched?.name || '';
   }, [branches, createBranchId]);
 
   /* Filtered + paginated */
   const filteredRows = useMemo(() => {
     let data = [...rows];
+    if (currentBranchId) {
+      data = data.filter((r) => {
+        const rawBranchId = typeof r.branch_id === 'object' && r.branch_id !== null ? (r.branch_id?._id || r.branch_id?.id) : r.branch_id;
+        const bStr = String(rawBranchId || '');
+        const cStr = String(currentBranchId);
+        if (bStr === cStr) return true;
+        if ((cStr === '000000000000000000000001' || cStr === '1' || cStr === 'HCM01') && (bStr === '000000000000000000000001' || bStr === '1' || bStr === 'HCM01')) return true;
+        if ((cStr === '000000000000000000000002' || cStr === '2') && (bStr === '000000000000000000000002' || bStr === '2')) return true;
+        if ((cStr === '000000000000000000000003' || cStr === '3') && (bStr === '000000000000000000000003' || bStr === '3')) return true;
+        if ((cStr === '000000000000000000000004' || cStr === '4') && (bStr === '000000000000000000000004' || bStr === '4')) return true;
+        return false;
+      });
+    }
     if (search.trim()) {
       const q = search.trim().toLowerCase();
       data = data.filter((r) =>
@@ -393,7 +406,7 @@ const AdminImportOrders: React.FC = () => {
       );
     }
     return data;
-  }, [rows, search]);
+  }, [rows, currentBranchId, search]);
 
   const paginatedRows = useMemo(() => {
     const start = (page - 1) * PAGE_SIZE;
@@ -535,7 +548,7 @@ const AdminImportOrders: React.FC = () => {
     try {
       setLoading(true);
       if (type === 'pdf') {
-        exportImportOrderPDF(order);
+        await exportImportOrderPDF(order);
       } else {
         await exportImportOrderWord(order);
       }
@@ -636,7 +649,7 @@ const AdminImportOrders: React.FC = () => {
                       <td className={cls.tdCell}>
                         <span className="font-semibold text-slate-800">{row.supplier_id?.name || '—'}</span>
                       </td>
-                      <td className={cls.tdCell}>{typeof row.branch_id === 'object' ? row.branch_id?.name : String(row.branch_id || '—')}</td>
+                      <td className={cls.tdCell}>{typeof row.branch_id === 'object' ? row.branch_id?.name : (branches.find((b: any) => String(b.id || b._id) === String(row.branch_id))?.name || String(row.branch_id || '—'))}</td>
                       <td className={cls.tdCell}>
                         <StatusBadge status={row.status || 'draft'} />
                       </td>
@@ -712,7 +725,7 @@ const AdminImportOrders: React.FC = () => {
             <FormField label="Chi nhánh nhập hàng" required>
               <select className={cls.select + ' w-full'} value={createBranchId} onChange={(e) => setCreateBranchId(e.target.value)}>
                 <option value="">-- Chọn chi nhánh --</option>
-                {branches.map((b: any) => <option key={String(b._id || b.id)} value={String(b._id || b.id)}>{b.name}</option>)}
+                {branches.map((b: any) => <option key={String(b.id || b._id)} value={String(b.id || b._id)}>{b.name}</option>)}
               </select>
             </FormField>
             <FormField label="Nhà cung cấp" required>
@@ -842,7 +855,7 @@ const AdminImportOrders: React.FC = () => {
             <div className="grid grid-cols-2 gap-4">
               <InfoRow label="Mã đơn" value={detailOrder.order_code} />
               <InfoRow label="Nhà cung cấp" value={detailOrder.supplier_id?.name} />
-              <InfoRow label="Chi nhánh" value={typeof detailOrder.branch_id === 'object' ? detailOrder.branch_id?.name : String(detailOrder.branch_id || '—')} />
+              <InfoRow label="Chi nhánh" value={typeof detailOrder.branch_id === 'object' ? detailOrder.branch_id?.name : (branches.find((b: any) => String(b.id || b._id) === String(detailOrder.branch_id))?.name || String(detailOrder.branch_id || '—'))} />
               <InfoRow label="Tổng tiền" value={`${Number(detailOrder.total_amount || 0).toLocaleString('vi-VN')} đ`} />
               <InfoRow label="Ngày dự kiến" value={detailOrder.expected_date ? new Date(detailOrder.expected_date).toLocaleDateString('vi-VN') : '—'} />
               <InfoRow label="Ghi chú" value={detailOrder.note} />

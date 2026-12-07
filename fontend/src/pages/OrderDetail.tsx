@@ -6,12 +6,19 @@ import { loadOrders, cancelOrderThunk } from '../slices/orderSlice';
 import { validateLoyaltyBalance } from '../slices/authSlice';
 import { reorderFromOrder } from '../slices/cartSlice';
 import { toast } from '../components/Toast/toastEvent';
-import { dataService } from '../services/dataService';
 import { supportService } from '../services/supportService';
-import { resolveImageUrl, getBackendHost } from '../utils/imageUrl';
+import { resolveImageUrl } from '../utils/imageUrl';
 import { reviewService } from '../services/reviewService';
 import httpClient from '../api/httpClient';
 import { getProductUrl } from '../utils/productUrl';
+
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 const OrderDetail: React.FC = () => {
   const { t } = useTranslation();
@@ -21,7 +28,7 @@ const OrderDetail: React.FC = () => {
   const { data: orders, status } = useAppSelector(state => state.order);
   const { user } = useAppSelector(state => state.auth);
   const { branches } = useAppSelector(state => state.branch);
-  const currentUserId = user?.id ? Number(user.id) : null;
+  const currentUserId = String(user?.id || (user as any)?._id || '');
 
   const getBranchName = (branchId: string) => {
     const branch = branches.find(b => String(b.id) === String(branchId) || String((b as any)?._id) === String(branchId) || b.code === branchId);
@@ -29,7 +36,6 @@ const OrderDetail: React.FC = () => {
   };
   
   const [showCancelModal, setShowCancelModal] = useState(false);
-  const [_showEditAddressModal, setShowEditAddressModal] = useState(false);
   const [showSupportModal, setShowSupportModal] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [reviewItem, setReviewItem] = useState<any>(null);
@@ -75,9 +81,10 @@ const OrderDetail: React.FC = () => {
   if (!order) return <div className="text-center p-10"><p className="text-slate-500">{t('orderDetail.notFound')}</p></div>;
 
   const CANCELLABLE_STATUSES = ['PENDING', 'CONFIRMED'];
-  const isCancellable = CANCELLABLE_STATUSES.includes(order.status);
-  const isCompletedOrCancelled = ['COMPLETED', 'DELIVERED', 'CANCELLED'].includes(order.status);
-  const isDelivered = ['COMPLETED', 'DELIVERED'].includes(order.status);
+  const normalizedStatus = String(order.status || '').toUpperCase();
+  const isCancellable = CANCELLABLE_STATUSES.includes(normalizedStatus);
+  const isCompletedOrCancelled = ['COMPLETED', 'DELIVERED', 'CANCELLED', 'RETURNED', 'REFUNDED'].includes(normalizedStatus);
+  const isDelivered = ['COMPLETED', 'DELIVERED'].includes(normalizedStatus);
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -217,18 +224,167 @@ const OrderDetail: React.FC = () => {
 
   const handleDownloadInvoice = async () => {
     setIsProcessing(true);
+
+    const safeOrderId = escapeHtml(order.id);
+    const safeReceiverName = escapeHtml(order.order_address?.receiver_name || '—');
+    const safePhone = escapeHtml(order.order_address?.phone || '—');
+    const safeAddress = escapeHtml(
+      order.order_address?.full_address ||
+      [order.order_address?.street, order.order_address?.ward, order.order_address?.district, order.order_address?.city].filter(Boolean).join(', ') ||
+      '—'
+    );
+    const safeBranchName = escapeHtml((order as any).branch_name || getBranchName(order.branch_id));
+    const safePayMethod = escapeHtml((order.payment?.method || order.payment_method || 'COD').toUpperCase());
+    const rawPayStatus = (order.payment?.status || order.payment_status || 'PENDING').toUpperCase();
+    const safePayStatus = escapeHtml(rawPayStatus);
+    const safeCreatedAt = escapeHtml(new Date(order.created_at).toLocaleString('vi-VN'));
+    const safeExportedAt = escapeHtml(new Date().toLocaleString('vi-VN'));
+
+    const itemsRowsHtml = order.items.map((item, idx) => {
+      const itemPrice = Number(item.purchased_price ?? item.final_price ?? item.price ?? 0);
+      const qty = Number(item.quantity || 0);
+      const discount = Number(item.discount_amount || 0);
+      const lineTotal = itemPrice * qty;
+      return `
+        <tr style="border-bottom: 1px solid #e2e8f0; color: #334155;">
+          <td style="padding: 10px 8px;">${idx + 1}</td>
+          <td style="padding: 10px 8px; font-weight: 500; word-break: break-all;">${escapeHtml(item.product_name || (item as any).name || 'Sản phẩm')}</td>
+          <td style="padding: 10px 8px; text-align: center;">${escapeHtml(qty)}</td>
+          <td style="padding: 10px 8px; text-align: right;">${escapeHtml(itemPrice.toLocaleString('vi-VN'))} đ</td>
+          <td style="padding: 10px 8px; text-align: right; color: #16a34a;">${discount > 0 ? `-${escapeHtml(discount.toLocaleString('vi-VN'))} đ` : '—'}</td>
+          <td style="padding: 10px 8px; text-align: right; font-weight: 600;">${escapeHtml(lineTotal.toLocaleString('vi-VN'))} đ</td>
+        </tr>
+      `;
+    }).join('');
+
+    const htmlContent = `
+      <div style="padding: 40px; width: 800px; font-family: 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif; color: #1e293b; background: white; line-height: 1.5; box-sizing: border-box;">
+        <!-- Header -->
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #dc3545; padding-bottom: 15px; margin-bottom: 25px;">
+          <div>
+            <h1 style="color: #dc3545; margin: 0; font-size: 26px; font-weight: 800; letter-spacing: 0.5px;">LOTTE MART</h1>
+            <p style="margin: 4px 0 0 0; font-size: 11px; color: #64748b; font-style: italic;">Lotte Mart Vietnam — Modern Supermarket Chain</p>
+          </div>
+          <div style="text-align: right;">
+            <h2 style="margin: 0; font-size: 18px; color: #334155; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Hóa Đơn Bán Lẻ / Retail Invoice</h2>
+          </div>
+        </div>
+        
+        <!-- Info Grid -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 25px; font-size: 13px;">
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div><strong style="color: #475569; width: 130px; display: inline-block;">Mã đơn hàng:</strong> <span style="font-family: monospace; background: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-weight: 600;">#${safeOrderId}</span></div>
+            <div><strong style="color: #475569; width: 130px; display: inline-block;">Khách hàng:</strong> <span style="font-weight: 600;">${safeReceiverName}</span></div>
+            <div><strong style="color: #475569; width: 130px; display: inline-block;">Số điện thoại:</strong> <span>${safePhone}</span></div>
+            <div><strong style="color: #475569; width: 130px; display: inline-block;">Địa chỉ nhận:</strong> <span>${safeAddress}</span></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px;">
+            <div><strong style="color: #475569; width: 130px; display: inline-block;">Chi nhánh mua:</strong> <span>${safeBranchName}</span></div>
+            <div><strong style="color: #475569; width: 130px; display: inline-block;">Phương thức:</strong> <span style="text-transform: uppercase; font-weight: 600;">${safePayMethod}</span></div>
+            <div><strong style="color: #475569; width: 130px; display: inline-block;">Thanh toán:</strong> <span style="text-transform: uppercase; font-weight: 600; color: ${rawPayStatus === 'PAID' ? '#16a34a' : '#d97706'}">${safePayStatus}</span></div>
+            <div><strong style="color: #475569; width: 130px; display: inline-block;">Ngày đặt hàng:</strong> <span>${safeCreatedAt}</span></div>
+          </div>
+        </div>
+
+        <!-- Items Table -->
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 25px; font-size: 12px; text-align: left;">
+          <thead>
+            <tr style="background: #f8fafc; border-bottom: 2px solid #cbd5e1; color: #475569;">
+              <th style="padding: 10px 8px; width: 40px; font-weight: 700;">#</th>
+              <th style="padding: 10px 8px; font-weight: 700;">Sản phẩm</th>
+              <th style="padding: 10px 8px; width: 80px; text-align: center; font-weight: 700;">Số lượng</th>
+              <th style="padding: 10px 8px; width: 110px; text-align: right; font-weight: 700;">Đơn giá</th>
+              <th style="padding: 10px 8px; width: 110px; text-align: right; font-weight: 700;">Giảm giá</th>
+              <th style="padding: 10px 8px; width: 120px; text-align: right; font-weight: 700;">Thành tiền</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${itemsRowsHtml}
+          </tbody>
+        </table>
+
+        <!-- Total Summary -->
+        <div style="display: flex; justify-content: flex-end; margin-bottom: 35px;">
+          <table style="width: 280px; font-size: 13px; border-collapse: collapse;">
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Tạm tính:</td>
+              <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #1e293b;">${escapeHtml(Number(order.subtotal || 0).toLocaleString('vi-VN'))} đ</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Phí vận chuyển:</td>
+              <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #1e293b;">${escapeHtml(Number(order.shipping_fee || 0).toLocaleString('vi-VN'))} đ</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b;">Giảm giá:</td>
+              <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #16a34a;">-${escapeHtml(Number(order.discount_amount || 0).toLocaleString('vi-VN'))} đ</td>
+            </tr>
+            <tr style="border-top: 2px solid #cbd5e1;">
+              <td style="padding: 10px 0; font-weight: 700; color: #1e293b;">TỔNG CỘNG:</td>
+              <td style="padding: 10px 0; text-align: right; font-weight: 800; color: #dc3545; font-size: 16px;">${escapeHtml(Number(order.total_amount || 0).toLocaleString('vi-VN'))} đ</td>
+            </tr>
+            <tr>
+              <td style="padding: 6px 0; color: #64748b; font-size: 11px;">Điểm tích lũy:</td>
+              <td style="padding: 6px 0; text-align: right; font-weight: 600; color: #dc2626; font-size: 11px;">+${escapeHtml(Number(order.points_earned || 0))} L.Point</td>
+            </tr>
+          </table>
+        </div>
+
+        <!-- Footer -->
+        <div style="border-top: 1px solid #e2e8f0; padding-top: 15px; text-align: center; font-size: 11px; color: #94a3b8; font-style: italic;">
+          Cảm ơn quý khách đã mua sắm tại Lotte Mart! — Xuất bởi hệ thống Lotte Mart lúc ${safeExportedAt}
+        </div>
+      </div>
+    `;
+
+    const container = document.createElement('div');
+    container.style.position = 'absolute';
+    container.style.left = '-9999px';
+    container.style.top = '-9999px';
+    container.style.width = '800px';
+    container.innerHTML = htmlContent;
+    document.body.appendChild(container);
+
     try {
-       const res = await dataService.getInvoice(String(order.id));
-       if (res.success && res.url) {
-           window.open(`${getBackendHost()}${res.url}`, '_blank');
-       } else {
-           throw new Error(res.message || "Tạo hóa đơn thất bại");
-       }
-     } catch {
-       toast.warning("Đang mở bản in...");
-       setTimeout(() => { window.print(); }, 500);
+      const html2canvas = (await import('html2canvas-pro')).default;
+      const { jsPDF } = await import('jspdf');
+
+      await new Promise(resolve => setTimeout(resolve, 150));
+
+      const canvas = await html2canvas(container, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff'
+      });
+
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF('p', 'mm', 'a4');
+      
+      const imgWidth = 210;
+      const pageHeight = 295;
+      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      let heightLeft = imgHeight;
+      let position = 0;
+
+      pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+      heightLeft -= pageHeight;
+
+      while (heightLeft >= 0) {
+        position = heightLeft - imgHeight;
+        pdf.addPage();
+        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+      }
+
+      pdf.save(`Hoa_don_${order.id}.pdf`);
+      toast.success("Đã tải xuống hóa đơn PDF thành công!");
+    } catch (err: any) {
+      console.error(err);
+      toast.error("Không thể tải hóa đơn PDF. Đang chuyển sang bản in...");
+      setTimeout(() => { window.print(); }, 500);
     } finally {
-       setIsProcessing(false);
+      document.body.removeChild(container);
+      setIsProcessing(false);
     }
   };
 
@@ -237,8 +393,20 @@ const OrderDetail: React.FC = () => {
   ];
   
   const STATUS_LABEL: Record<string, string> = {
-    PENDING: 'Chờ xác nhận', CONFIRMED: 'Đã xác nhận', PROCESSING: 'Đang chuẩn bị',
-    SHIPPING: 'Đang giao hàng', DELIVERED: 'Hoàn thành', CANCELLED: 'Đã hủy', RETURNED: 'Đã hoàn trả',
+    PENDING: 'Chờ xác nhận',
+    CONFIRMED: 'Đã xác nhận',
+    PROCESSING: 'Đang chuẩn bị',
+    READY_FOR_PICKUP: 'Chờ shipper lấy hàng',
+    ASSIGNED: 'Đã phân công shipper',
+    PICKED_UP: 'Shipper đã lấy hàng',
+    OUT_FOR_DELIVERY: 'Đang giao hàng',
+    SHIPPING: 'Đang giao hàng',
+    DELIVERED: 'Hoàn thành',
+    COMPLETED: 'Hoàn thành',
+    FAILED_DELIVERY: 'Giao hàng thất bại',
+    CANCELLED: 'Đã hủy',
+    RETURNED: 'Đã hoàn hàng về kho',
+    REFUNDED: 'Đã hoàn tiền',
   };
 
   const seenStatus = new Set<string>();
@@ -259,7 +427,7 @@ const OrderDetail: React.FC = () => {
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
             <div className="flex-1 min-w-0">
                 <h1 className="text-2xl md:text-3xl font-bold text-slate-900 dark:text-slate-100 flex flex-wrap items-center gap-2">
-                  {String(t('orderStatuses.' + order.status, STATUS_LABEL[order.status] || order.status))}
+                  {STATUS_LABEL[normalizedStatus] || String(t('orderStatuses.' + normalizedStatus, normalizedStatus))}
                 </h1>
                 <p className="text-xs md:text-sm font-mono text-slate-500 mt-2 break-all">
                   {t('orders.orderCode', { code: order.id })}
@@ -277,7 +445,7 @@ const OrderDetail: React.FC = () => {
                         <span className="material-symbols-outlined text-sm">cancel</span> Hủy đơn
                     </button>
                 )}
-                {!isCancellable && order.status !== 'CANCELLED' && order.status !== 'DELIVERED' && order.status !== 'RETURNED' && (
+                {!isCancellable && !isCompletedOrCancelled && (
                   <button onClick={() => setShowSupportModal(true)} className="px-4 py-2 bg-slate-100 border border-slate-200 text-slate-400 rounded-lg text-sm font-bold flex items-center gap-2 cursor-help" title={t('orderDetail.supportCancelHint')}>
                     <span className="material-symbols-outlined text-sm">block</span> {t('orderDetail.cannotCancel')}
                   </button>
@@ -319,16 +487,21 @@ const OrderDetail: React.FC = () => {
                     Tiến trình giao hàng
                  </h3>
                  <div className="relative border-l-2 border-slate-200 ml-3 space-y-6">
-                    {trackingHistory.map((track: any, i: number) => (
+                    {trackingHistory.map((track: any, i: number) => {
+                      const stepStatus = String(track.status || '').toUpperCase();
+                      const isDangerStep = stepStatus === 'CANCELLED' || stepStatus === 'FAILED_DELIVERY';
+                      const isReturnedStep = stepStatus === 'RETURNED' || stepStatus === 'REFUNDED';
+                      return (
                         <div key={i} className="pl-6 relative">
-                            <span className={`absolute -left-[9px] top-1 w-4 h-4 rounded-full ${(i === trackingHistory.length - 1 && track.status !== 'CANCELLED') ? 'bg-primary ring-4 ring-primary/20' : track.status === 'CANCELLED' ? 'bg-red-500' : 'bg-slate-300'}`}></span>
-                            <p className="font-bold text-slate-800 break-words">{String(t('orderStatuses.' + track.status, STATUS_LABEL[track.status] || track.status))}</p>
+                            <span className={`absolute -left-[9px] top-1 w-4 h-4 rounded-full ${isDangerStep ? 'bg-red-500' : isReturnedStep ? 'bg-purple-500' : (i === trackingHistory.length - 1) ? 'bg-primary ring-4 ring-primary/20' : 'bg-slate-300'}`}></span>
+                            <p className="font-bold text-slate-800 break-words">{STATUS_LABEL[stepStatus] || String(t('orderStatuses.' + stepStatus, stepStatus))}</p>
                             {track.note && track.note !== 'Cập nhật hệ thống' && (
                               <p className="text-sm text-slate-600 mt-1 break-words whitespace-normal">{track.note}</p>
                             )}
                             <p className="text-[11px] text-slate-400 mt-1">{new Date(track.timestamp || track.time).toLocaleString('vi-VN')}</p>
                         </div>
-                    ))}
+                      );
+                    })}
                  </div>
                  <div className="mt-6 border-t border-slate-100 pt-4">
                     <Link to={`/order/track?id=${order.id}`} className="text-primary font-bold text-sm hover:underline">{t('orderDetail.viewJourney')}</Link>
@@ -456,9 +629,6 @@ const OrderDetail: React.FC = () => {
                         <span className="material-symbols-outlined text-primary">location_on</span>
                         Địa chỉ nhận hàng
                      </h3>
-                     {!isCompletedOrCancelled && (
-                         <button onClick={() => setShowEditAddressModal(true)} className="text-sm font-bold text-blue-600 hover:underline">{t('common.edit')}</button>
-                     )}
                  </div>
                  {order.order_address ? (
                      <div className="text-sm text-slate-700 bg-slate-50 p-4 rounded-lg space-y-1">

@@ -1,6 +1,7 @@
 import React from 'react';
 import { formatRating } from '../../utils/formatRating';
 import type { CompareProduct } from '../../types/product';
+import { resolveImageUrl, fallbackProductImage } from '../../utils/imageUrl';
 
 interface CompareTableProps {
   products: CompareProduct[];
@@ -29,9 +30,10 @@ const CompareTable: React.FC<CompareTableProps> = ({ products }) => {
       label: 'Hình ảnh',
       render: (p: CompareProduct) => (
         <img
-          src={p.image || p.images?.[0] || 'https://via.placeholder.com/160x160?text=SP'}
+          src={resolveImageUrl(p.image || p.images?.[0]) || fallbackProductImage}
+          onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }}
           alt={p.name}
-          className="mx-auto h-24 w-24 rounded-xl object-cover"
+          className="mx-auto h-24 w-24 rounded-xl object-contain bg-white p-1 border border-slate-100"
         />
       ),
       value: (_p: CompareProduct) => 'image',

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import crypto from 'crypto';
 import { PaymentMethod, PaymentTransaction, PaymentProvider } from '../models/Payment.js';
 import Order from '../models/Order.js';
 import User from '../models/User.js';
@@ -8,6 +9,35 @@ import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/validatePho
 import { notifyOrderStatusChanged, notifyPointsEarned, notifyPaymentSuccess, notifyPaymentFailed } from '../services/userNotificationService.js';
 import inventoryService from '../services/inventoryService.js';
 import { expireSinglePayment } from '../services/paymentTimeoutService.js';
+import { resolveUserRoleKey } from '../services/rbacService.js';
+
+const ADMIN_ROLES = new Set(['super_admin', 'admin', 'manager', 'staff']);
+const isAdminUser = (user) => Boolean(user && ADMIN_ROLES.has(resolveUserRoleKey(user)));
+
+const PAYMENT_METHOD_ALLOWLIST = [
+  'type',
+  'provider',
+  'label',
+  'last4',
+  'brand',
+  'expiry',
+  'expiry_month',
+  'expiry_year',
+  'holder_name',
+  'is_default',
+  'account_name',
+  'bank_name',
+];
+
+const pickAllowedPaymentMethodFields = (body = {}) => {
+  const result = {};
+  for (const field of PAYMENT_METHOD_ALLOWLIST) {
+    if (body[field] !== undefined) {
+      result[field] = body[field];
+    }
+  }
+  return result;
+};
 
 // ─── Membership tier helper ───
 const MEMBERSHIP_TIERS = [
@@ -77,7 +107,7 @@ const checkCvv = (cvvStr) => {
 export const methods = async (req, res) => {
   try {
     const filter = {};
-    if (req.user?.role_id !== 3 && req.query.user_id) filter.user_id = req.query.user_id;
+    if (isAdminUser(req.user) && req.query.user_id) filter.user_id = req.query.user_id;
     else filter.user_id = req.userId;
     const raw = await PaymentMethod.find(filter);
     // Normalize: map _id → id for frontend consumption
@@ -92,47 +122,61 @@ export const methods = async (req, res) => {
 
 export const addMethod = async (req, res) => {
   try {
-    const userId = (req.user?.role_id !== 3 && req.body.user_id) ? req.body.user_id : req.userId;
+    // Reject raw sensitive card data if submitted directly
+    if (req.body.card_number !== undefined || req.body.cvv !== undefined) {
+      return res.status(400).json({ success: false, message: 'Không được gửi trực tiếp số thẻ hoặc mã CVV' });
+    }
+
+    const userId = (isAdminUser(req.user) && req.body.user_id) ? req.body.user_id : req.userId;
     const { type, brand, last4, expiry, holder_name, phone, card_number_encrypted, cvv_encrypted, phone_encrypted } = req.body;
+    let resolvedLast4 = last4 ? String(last4).replace(/\D/g, '').slice(-4) : '';
+    let resolvedWalletPhone = '';
 
     // 1. Validation and Duplication Checks
     if (type === 'card') {
-      const rawCardNumber = mockDecrypt(card_number_encrypted);
-      const rawCvv = mockDecrypt(cvv_encrypted);
-
-      if (!rawCardNumber) {
-        return res.status(400).json({ success: false, message: 'Mã số thẻ bị thiếu hoặc mã hóa không đúng' });
+      if (card_number_encrypted) {
+        const rawCardNumber = mockDecrypt(card_number_encrypted);
+        if (!rawCardNumber || !checkLuhn(rawCardNumber)) {
+          return res.status(400).json({ success: false, message: 'Số thẻ không hợp lệ (Lỗi kiểm tra Luhn)' });
+        }
+        if (!resolvedLast4) {
+          resolvedLast4 = rawCardNumber.replace(/\D/g, '').slice(-4);
+        }
       }
-      if (!checkLuhn(rawCardNumber)) {
-        return res.status(400).json({ success: false, message: 'Số thẻ không hợp lệ (Lỗi kiểm tra Luhn)' });
+      if (!resolvedLast4 || !/^\d{4}$/.test(resolvedLast4)) {
+        return res.status(400).json({ success: false, message: 'Thiếu 4 số cuối hợp lệ của thẻ' });
       }
-      if (!expiry || !checkExpiry(expiry)) {
+      if (expiry && !checkExpiry(expiry)) {
         return res.status(400).json({ success: false, message: 'Thẻ đã hết hạn hoặc định dạng ngày không hợp lệ (MM/YY hoặc MM/YYYY)' });
       }
-      if (!holder_name || !checkHolderName(holder_name)) {
+      if (holder_name && !checkHolderName(holder_name)) {
         return res.status(400).json({ success: false, message: 'Tên in trên thẻ phải viết hoa không dấu và chỉ chứa chữ cái' });
       }
-      if (!rawCvv || !checkCvv(rawCvv)) {
-        return res.status(400).json({ success: false, message: 'Mã CVC/CVV không hợp lệ (phải gồm 3 hoặc 4 chữ số)' });
+      if (cvv_encrypted) {
+        const rawCvv = mockDecrypt(cvv_encrypted);
+        if (!rawCvv || !checkCvv(rawCvv)) {
+          return res.status(400).json({ success: false, message: 'Mã CVC/CVV không hợp lệ (phải gồm 3 hoặc 4 chữ số)' });
+        }
       }
 
       // Check duplicate
-      const duplicate = await PaymentMethod.findOne({ user_id: userId, type: 'card', brand, last4 });
+      const duplicate = await PaymentMethod.findOne({ user_id: userId, type: 'card', brand, last4: resolvedLast4 });
       if (duplicate) {
         return res.status(400).json({ success: false, message: 'Thẻ thanh toán này đã được thêm từ trước' });
       }
     } else if (type === 'wallet') {
       const rawPhone = mockDecrypt(phone_encrypted) || phone;
-      if (!rawPhone || rawPhone.length < 10) {
+      if (!rawPhone || String(rawPhone).length < 10) {
         return res.status(400).json({ success: false, message: 'Số điện thoại ví không hợp lệ' });
       }
+      resolvedWalletPhone = String(rawPhone).trim();
 
       // Check duplicate
-      const duplicate = await PaymentMethod.findOne({ user_id: userId, type: 'wallet', brand, phone: rawPhone });
+      const duplicate = await PaymentMethod.findOne({ user_id: userId, type: 'wallet', brand, phone: resolvedWalletPhone });
       if (duplicate) {
         return res.status(400).json({ success: false, message: 'Ví điện tử này đã được liên kết từ trước' });
       }
-    } else {
+    } else if (type !== 'bank' && type !== 'bank_transfer') {
       return res.status(400).json({ success: false, message: 'Loại phương thức thanh toán không hợp lệ' });
     }
 
@@ -140,10 +184,12 @@ export const addMethod = async (req, res) => {
       await PaymentMethod.updateMany({ user_id: userId }, { is_default: false });
     }
 
+    const safePayload = pickAllowedPaymentMethodFields(req.body);
+    if (resolvedLast4) safePayload.last4 = resolvedLast4;
     const newMethod = await PaymentMethod.create({
-      ...req.body,
+      ...safePayload,
       user_id: userId,
-      phone: type === 'wallet' ? (mockDecrypt(phone_encrypted) || phone) : ''
+      phone: type === 'wallet' ? resolvedWalletPhone : '',
     });
 
     return res.status(201).json({ success: true, data: newMethod });
@@ -154,10 +200,22 @@ export const addMethod = async (req, res) => {
 
 export const updateMethod = async (req, res) => {
   try {
+    if (req.body.card_number !== undefined || req.body.cvv !== undefined) {
+      return res.status(400).json({ success: false, message: 'Không được gửi trực tiếp số thẻ hoặc mã CVV' });
+    }
     const m = await PaymentMethod.findById(req.params.id);
     if (!m) return res.status(404).json({ success: false, message: 'Not found' });
-    if (req.user?.role_id === 3 && String(m.user_id) !== String(req.userId)) return res.status(403).json({ success: false, message: 'Forbidden' });
-    const updated = await PaymentMethod.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    if (!isAdminUser(req.user) && String(m.user_id) !== String(req.userId)) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+    const updates = pickAllowedPaymentMethodFields(req.body);
+    if (Object.keys(updates).length === 0) {
+      return res.json({ success: true, data: m });
+    }
+    if (updates.is_default === true) {
+      await PaymentMethod.updateMany({ user_id: m.user_id }, { is_default: false });
+    }
+    const updated = await PaymentMethod.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true });
     return res.json({ success: true, data: updated });
   } catch (err) { return res.status(500).json({ success: false, message: err.message }); }
 };
@@ -166,7 +224,7 @@ export const deleteMethod = async (req, res) => {
   try {
     const m = await PaymentMethod.findById(req.params.id);
     if (!m) return res.status(404).json({ success: false, message: 'Not found' });
-    if (req.user?.role_id === 3 && String(m.user_id) !== String(req.userId)) return res.status(403).json({ success: false, message: 'Forbidden' });
+    if (!isAdminUser(req.user) && String(m.user_id) !== String(req.userId)) return res.status(403).json({ success: false, message: 'Forbidden' });
     await PaymentMethod.findByIdAndDelete(req.params.id);
     return res.json({ success: true, message: 'Deleted' });
   } catch (err) { return res.status(500).json({ success: false, message: err.message }); }
@@ -176,7 +234,7 @@ export const setDefault = async (req, res) => {
   try {
     const pm = await PaymentMethod.findById(req.params.id);
     if (!pm) return res.status(404).json({ success: false, message: 'Not found' });
-    if (req.user?.role_id === 3 && String(pm.user_id) !== String(req.userId)) return res.status(403).json({ success: false, message: 'Forbidden' });
+    if (!isAdminUser(req.user) && String(pm.user_id) !== String(req.userId)) return res.status(403).json({ success: false, message: 'Forbidden' });
     await PaymentMethod.updateMany({ user_id: pm.user_id }, { is_default: false });
     pm.is_default = true; await pm.save();
     return res.json({ success: true, data: pm });
@@ -184,12 +242,44 @@ export const setDefault = async (req, res) => {
 };
 
 // POST /api/payments/process
-// Creates a PENDING payment transaction with QR data
+// Creates a PENDING payment transaction with QR data using authoritative Order amount from DB
 export const process = async (req, res) => {
   try {
-    const userId = (req.user?.role_id !== 3 && req.body.user_id) ? req.body.user_id : req.userId;
     const orderId = req.body.order_id;
-    const amount = req.body.amount || 0;
+
+    // Validate order_id before creating payment session
+    if (!orderId || orderId === 'undefined' || orderId === 'null' || !mongoose.isValidObjectId(String(orderId))) {
+      console.error('[PaymentController] process: order_id is missing or invalid from request body. Received:', req.body.order_id);
+      return res.status(400).json({ success: false, message: 'order_id is required and must be valid to create payment session' });
+    }
+
+    const order = await Order.findById(orderId);
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy đơn hàng' });
+    }
+
+    if (String(order.user_id) !== String(req.userId) && !isAdminUser(req.user)) {
+      return res.status(403).json({ success: false, message: 'Bạn không có quyền thanh toán đơn hàng này' });
+    }
+
+    if (order.status !== 'PENDING') {
+      return res.status(400).json({ success: false, message: `Đơn hàng ở trạng thái ${order.status}, không thể tạo phiên thanh toán` });
+    }
+
+    if (String(order.payment?.method || '').toUpperCase() === 'COD') {
+      return res.status(400).json({ success: false, message: 'Đơn hàng COD không cần tạo phiên thanh toán trực tuyến' });
+    }
+
+    if (String(order.payment?.status || '').toUpperCase() === 'PAID' || String(order.payment_status || '').toUpperCase() === 'PAID') {
+      return res.status(400).json({ success: false, message: 'Đơn hàng đã được thanh toán' });
+    }
+
+    const userId = order.user_id;
+    // Authoritative amount strictly from DB Order (never trust client req.body.amount)
+    const amount = Number(order.total_amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return res.status(400).json({ success: false, message: 'Tổng tiền đơn hàng không hợp lệ' });
+    }
 
     const checkoutUser = await User.findById(userId);
     if (!checkoutUser) {
@@ -200,15 +290,9 @@ export const process = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Số điện thoại không hợp lệ hoặc chưa cập nhật' });
     }
 
-    // Validate order_id before creating payment session
-    if (!orderId || orderId === 'undefined' || orderId === 'null') {
-      console.error('[PaymentController] process: order_id is missing or invalid from request body. Received:', req.body.order_id);
-      return res.status(400).json({ success: false, message: 'order_id is required and must be valid to create payment session' });
-    }
-
     console.log('[PaymentController] Creating payment session for order:', orderId, 'amount:', amount, 'user:', userId);
 
-    const transactionId = `TXN-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const transactionId = `TXN-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
     // 15 minute expiry
     const expiredAt = new Date(Date.now() + 15 * 60 * 1000);
@@ -343,15 +427,28 @@ export const confirm = async (req, res) => {
     let isWalletPayment = false;
     if (tx.method_id && mongoose.isValidObjectId(tx.method_id)) {
       const pm = await PaymentMethod.findById(tx.method_id).session(session);
-      if (pm && pm.type === 'wallet') {
+      if (pm && pm.type === 'wallet' && String(pm.user_id) === String(tx.user_id)) {
         isWalletPayment = true;
       }
     }
 
     // Check role authorization for confirmation
-    const isAdmin = req.user && req.user.role_key !== 'customer';
-    const isSandbox = req.isSandboxSimulation === true;
-    if (!isWalletPayment && !isAdmin && !isSandbox) {
+    const isAdmin = isAdminUser(req.user);
+    const isSandboxOrWebhook = req.isSandboxSimulation === true || req.isWebhookAuthorized === true;
+    const isTxOwner = req.userId && String(tx.user_id) === String(req.userId);
+
+    if (isWalletPayment) {
+      if (!isTxOwner && !isAdmin && !isSandboxOrWebhook) {
+        if (session) {
+          await session.abortTransaction();
+          session.endSession();
+        }
+        return res.status(403).json({
+          success: false,
+          message: 'Bạn không có quyền xác nhận thanh toán bằng ví của người dùng khác',
+        });
+      }
+    } else if (!isAdmin && !isSandboxOrWebhook) {
       if (session) {
         await session.abortTransaction();
         session.endSession();
@@ -460,12 +557,12 @@ export const confirm = async (req, res) => {
 
         console.log('[PaymentController] Updated order:', order._id, 'status:', order.status, 'payment_status:', order.payment_status, 'points_earned:', pointsEarned);
       } else {
-        console.warn('[PaymentController] Order not found for id:', orderIdStr);
-        pointsEarned = Math.floor((tx.amount || 0) / 10000);
+        console.warn('[PaymentController] Order not found for id:', orderIdStr, '— skipping loyalty points award');
+        pointsEarned = 0;
       }
     } else {
-      console.warn('[PaymentController] No valid order_id on transaction:', tx._id, 'raw order_id:', tx.order_id);
-      pointsEarned = Math.floor((tx.amount || 0) / 10000);
+      console.warn('[PaymentController] No valid order_id on transaction:', tx._id, '— skipping loyalty points award');
+      pointsEarned = 0;
     }
 
     // Award loyalty points — with dedup by order_id
@@ -600,6 +697,16 @@ export const fail = async (req, res) => {
   try {
     const tx = await PaymentTransaction.findById(req.params.id);
     if (!tx) return res.status(404).json({ success: false, message: 'Không tìm thấy giao dịch' });
+
+    const isAllowed =
+      isAdminUser(req.user) ||
+      req.isWebhookAuthorized === true ||
+      req.isSandboxSimulation === true ||
+      (req.userId && String(tx.user_id) === String(req.userId));
+    if (!isAllowed) {
+      return res.status(403).json({ success: false, message: 'Bạn không có quyền thực hiện hành động này' });
+    }
+
     if (['COMPLETED', 'PAID'].includes(tx.status)) {
       return res.status(400).json({ success: false, message: 'Không thể hủy giao dịch đã hoàn thành' });
     }
@@ -680,6 +787,9 @@ export const cancelPayment = async (req, res) => {
   try {
     const tx = await PaymentTransaction.findById(req.params.id);
     if (!tx) return res.status(404).json({ success: false, message: 'Không tìm thấy giao dịch' });
+    if (!isAdminUser(req.user) && String(tx.user_id) !== String(req.userId)) {
+      return res.status(403).json({ success: false, message: 'Bạn không có quyền hủy giao dịch này' });
+    }
     if (['COMPLETED', 'PAID'].includes(tx.status)) {
       return res.status(400).json({ success: false, message: 'Không thể hủy giao dịch đã hoàn thành' });
     }
@@ -694,7 +804,7 @@ export const cancelPayment = async (req, res) => {
 export const transactions = async (req, res) => {
   try {
     const filter = {};
-    if (req.user?.role_id !== 3 && req.query.user_id) filter.user_id = req.query.user_id;
+    if (isAdminUser(req.user) && req.query.user_id) filter.user_id = req.query.user_id;
     else filter.user_id = req.userId;
     return res.json({ success: true, data: await PaymentTransaction.find(filter).sort('-created_at') });
   } catch (err) { return res.status(500).json({ success: false, message: err.message }); }
@@ -722,12 +832,16 @@ export const status = async (req, res) => {
   try {
     const tx = await PaymentTransaction.findById(req.params.id);
     if (!tx) return res.status(404).json({ success: false, message: 'Not found' });
-    
+
+    if (!isAdminUser(req.user) && String(tx.user_id) !== String(req.userId)) {
+      return res.status(403).json({ success: false, message: 'Bạn không có quyền xem giao dịch này' });
+    }
+
     // Dynamically expire if query hits an expired pending transaction
     if (['PENDING', 'PROCESSING', 'WAITING_CONFIRMATION'].includes(tx.status) && tx.expired_at && new Date() > tx.expired_at) {
       await expireSinglePayment(tx);
     }
-    
+
     return res.json({ success: true, data: tx });
   } catch (err) { return res.status(500).json({ success: false, message: err.message }); }
 };
@@ -738,12 +852,17 @@ export const requestCheck = async (req, res) => {
     if (!tx) return res.status(404).json({ success: false, message: 'Không tìm thấy giao dịch' });
 
     // Enforce ownership: only the owner (or admin) can request verification
-    if (String(tx.user_id) !== String(req.userId) && req.user?.role_key === 'customer') {
+    if (String(tx.user_id) !== String(req.userId) && !isAdminUser(req.user)) {
       return res.status(403).json({ success: false, message: 'Bạn không có quyền thực hiện hành động này' });
     }
 
     if (tx.status !== 'PENDING') {
       return res.status(400).json({ success: false, message: `Trạng thái giao dịch không hợp lệ để đối soát: ${tx.status}` });
+    }
+
+    if (tx.expired_at && new Date() > tx.expired_at) {
+      await expireSinglePayment(tx);
+      return res.status(400).json({ success: false, message: 'Phiên thanh toán đã hết hạn' });
     }
 
     tx.status = 'PROCESSING';
@@ -768,6 +887,10 @@ export const requestCheck = async (req, res) => {
 
 export const sandboxSimulate = async (req, res) => {
   try {
+    if (globalThis.process?.env?.NODE_ENV === 'production') {
+      return res.status(403).json({ success: false, message: 'Payment sandbox simulation is disabled in production' });
+    }
+
     const { status: simulatedStatus } = req.body;
     if (!['COMPLETED', 'FAILED'].includes(simulatedStatus)) {
       return res.status(400).json({ success: false, message: 'Simulated status must be COMPLETED or FAILED' });
@@ -788,9 +911,20 @@ export const sandboxSimulate = async (req, res) => {
 
 export const bankWebhook = async (req, res) => {
   try {
-    const webhookToken = process.env.PAYMENT_WEBHOOK_TOKEN || 'LotteMartWebhookSecret2026';
+    const webhookToken = globalThis.process?.env?.PAYMENT_WEBHOOK_TOKEN;
+    if (!webhookToken) {
+      return res.status(503).json({ success: false, message: 'Payment webhook is not configured' });
+    }
+
     const tokenHeader = req.headers.authorization;
-    if (!tokenHeader || !tokenHeader.startsWith('Bearer ') || tokenHeader.split(' ')[1] !== webhookToken) {
+    const providedToken = tokenHeader && tokenHeader.startsWith('Bearer ') ? tokenHeader.slice(7) : '';
+    const expectedBuf = Buffer.from(webhookToken, 'utf8');
+    const providedBuf = Buffer.from(providedToken, 'utf8');
+    const isValidToken =
+      providedBuf.length === expectedBuf.length &&
+      crypto.timingSafeEqual(providedBuf, expectedBuf);
+
+    if (!isValidToken) {
       return res.status(401).json({ success: false, message: 'Unauthorized webhook call' });
     }
 
@@ -801,7 +935,7 @@ export const bankWebhook = async (req, res) => {
     }
 
     req.params.id = tx._id.toString();
-    req.isSandboxSimulation = true; // Webhook is authorized to perform state transition
+    req.isWebhookAuthorized = true;
 
     if (webhookStatus === 'COMPLETED') {
       return confirm(req, res);

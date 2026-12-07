@@ -12,6 +12,7 @@ import { deriveCategoryLookup, normalizeProduct as normalizeShopProduct } from '
 import { dataService } from '../services/dataService';
 import { resolveFlashDealProductContext } from '../utils/flashDealProductResolver';
 import { getProductUrl } from '../utils/productUrl';
+import { resolveImageUrl, fallbackProductImage } from '../utils/imageUrl';
 
 const BYPASS_FLASH_DEAL_FILTER = false;
 
@@ -39,7 +40,7 @@ const normalizeFlashDealForRender = (deal: any) => {
       deal?.thumbnail ||
       deal?.product?.image ||
       deal?.product?.images?.[0] ||
-      'https://via.placeholder.com/400',
+      '',
     ),
     image_url: String(
       deal?.image_url ||
@@ -47,7 +48,7 @@ const normalizeFlashDealForRender = (deal: any) => {
       deal?.thumbnail ||
       deal?.product?.image ||
       deal?.product?.images?.[0] ||
-      'https://via.placeholder.com/400',
+      '',
     ),
     is_active: deal?.is_active === true,
   };
@@ -554,7 +555,7 @@ export const ShopAtHome: React.FC = () => {
                   {banner.subtitle || banner.description?.replace(/<[^>]*>?/gm, '')}
                 </p>
 
-                <button onClick={() => navigate('/events')} className="w-fit bg-white text-primary px-6 sm:px-10 py-3 sm:py-4 rounded-xl font-black text-sm sm:text-base shadow-2xl hover:bg-primary hover:text-white transition-all duration-300 flex items-center gap-2 group/btn transform hover:-translate-y-1 active:scale-95">
+                <button onClick={() => navigate('/featured-events')} className="w-fit bg-white text-primary px-6 sm:px-10 py-3 sm:py-4 rounded-xl font-black text-sm sm:text-base shadow-2xl hover:bg-primary hover:text-white transition-all duration-300 flex items-center gap-2 group/btn transform hover:-translate-y-1 active:scale-95">
                   {banner.cta || t('product.explore')}
                   <span className="material-symbols-outlined text-lg sm:text-xl group-hover/btn:translate-x-2 transition-transform">arrow_forward</span>
                 </button>
@@ -673,22 +674,25 @@ export const ShopAtHome: React.FC = () => {
       {/* 4. Secondary Promos */}
       {promoBanners && promoBanners.length > 0 && (
         <section className="mb-14 grid grid-cols-1 md:grid-cols-2 gap-6">
-          {promoBanners.map((banner: any, idx: number) => (
+          {promoBanners.map((banner: any) => (
             <div
               key={banner._id || banner.id || banner.image || banner.title}
-              className={`bg-${banner.bg_color || 'slate-100'} dark:bg-slate-800/80 rounded-3xl p-8 sm:p-10 flex items-center justify-between overflow-hidden relative group hover:-translate-y-1 transition-all duration-300 shadow-sm border border-slate-100 dark:border-slate-700`}
+              className="bg-slate-100 dark:bg-slate-800/80 rounded-3xl p-8 sm:p-10 flex items-center justify-between overflow-hidden relative group hover:-translate-y-1 transition-all duration-300 shadow-sm border border-slate-100 dark:border-slate-700"
             >
               <div className="z-10 relative flex flex-col justify-center h-full w-2/3">
-                <span className="bg-white/40 dark:bg-black/30 w-fit text-slate-800 dark:text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-3 backdrop-blur-md">{t('common.collection')}</span>
+                <span className="bg-white/60 dark:bg-black/30 w-fit text-slate-800 dark:text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest mb-3 backdrop-blur-md">{t('common.collection')}</span>
                 <h3 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mb-3 tracking-tight">{banner.title}</h3>
-                <p className="text-slate-600 dark:text-slate-300 mb-6 text-sm sm:text-base font-medium line-clamp-2" dangerouslySetInnerHTML={{ __html: banner.description || t('promotions.limitedOffer', 'Limited offer') }} />
-                <button onClick={() => navigate('/events')} className="w-fit bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-6 sm:px-8 py-3 rounded-xl font-bold shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all text-sm">
+                <p className="text-slate-600 dark:text-slate-300 mb-6 text-sm sm:text-base font-medium line-clamp-2">
+                  {String(banner.description || t('promotions.limitedOffer', 'Limited offer')).replace(/<[^>]*>/g, '')}
+                </p>
+                <button onClick={() => navigate('/featured-events')} className="w-fit bg-slate-900 dark:bg-white text-white dark:text-slate-900 px-6 sm:px-8 py-3 rounded-xl font-bold shadow-xl hover:shadow-2xl hover:scale-105 active:scale-95 transition-all text-sm">
                   {banner.button_text || t('common.viewNow')}
                 </button>
               </div>
               <img
                 className="absolute right-0 bottom-0 h-[120%] w-[55%] object-cover object-left-bottom opacity-90 group-hover:scale-110 transition-transform duration-700 rounded-bl-full"
-                src={banner.image || `https://source.unsplash.com/random/400x400?product&sig=${idx}`}
+                src={resolveImageUrl(banner.image) || fallbackProductImage}
+                onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }}
                 alt={banner.title}
               />
             </div>

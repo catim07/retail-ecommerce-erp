@@ -1,178 +1,171 @@
-# Retail E-Commerce & Multi-Branch ERP Platform
+<div align="center">
+  <img src="fontend/public/logo-mark.png" alt="LOTTE Mart Retail E-Commerce & ERP" width="96" height="96" />
+  <h1>Retail E-Commerce & Multi-Branch ERP Platform</h1>
+  <p>
+    <strong>Full-stack multi-branch supermarket storefront, real-time delivery/shipper portal, and enterprise inventory ERP</strong><br/>
+    React 19 · TypeScript · Tailwind CSS v4 · Node.js · Express · MongoDB · Redis · BullMQ · Socket.IO
+  </p>
 
-[![CI](https://github.com/catim07/retail-ecommerce-erp/actions/workflows/ci.yml/badge.svg)](https://github.com/catim07/retail-ecommerce-erp/actions/workflows/ci.yml)
+  <p>
+    <a href="https://github.com/catim07/retail-ecommerce-erp/actions/workflows/ci.yml">
+      <img src="https://github.com/catim07/retail-ecommerce-erp/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+    </a>
+    <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white" alt="TypeScript" />
+    <img src="https://img.shields.io/badge/Node.js-Express-339933?logo=nodedotjs&logoColor=white" alt="Node.js" />
+    <img src="https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white" alt="MongoDB" />
+    <img src="https://img.shields.io/badge/TailwindCSS-v4-06B6D4?logo=tailwindcss&logoColor=white" alt="Tailwind CSS v4" />
+  </p>
 
-> **Educational project, not affiliated with any retail brand.**
-
-A full-stack retail e-commerce and multi-branch ERP web application built with **React 19, TypeScript (frontend), Node.js, Express, MongoDB, Redis, BullMQ, and Socket.io**.
+  <sub><em>Educational & portfolio full-stack retail clone project — not affiliated with any commercial retail brand.</em></sub>
+</div>
 
 ---
 
 ## Table of Contents
 
-- [Problem Statement](#problem-statement)
+- [Overview](#overview)
+- [Screenshots](#screenshots)
 - [Key Features](#key-features)
 - [Architecture Overview](#architecture-overview)
+- [Security & Production Hardening](#security--production-hardening)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
-- [Screenshots](#screenshots)
 - [Getting Started](#getting-started)
-- [My Role](#my-role)
+- [Testing](#testing)
 
 ---
 
-## Problem Statement
+## Overview
 
-Multi-branch supermarket retail requires synchronizing customer-facing shopping experiences (branch-aware catalog, flash deals, coupons, real-time collaborative carts, order tracking) with back-office ERP operations (supplier imports, batch-level inventory movements, role-based staff permissions, and reliable asynchronous processing). This project models both storefronts and branch ERP workflows in a unified full-stack architecture.
+A production-hardened, multi-branch retail e-commerce and ERP platform modeled after modern supermarket operations. It synchronizes real-time branch-level stock, FIFO inventory batches, promotional pricing, atomic checkout, COD/online payment lifecycles, and an end-to-end **Shipper / Delivery Portal** across customer storefronts and back-office management.
+
+---
+
+## Screenshots
+
+> Captured directly from the live application at `1440×900` desktop viewport (also verified responsive at `390px` mobile).
+
+### 1. Customer Storefront Home
+![Storefront Home](docs/screenshots/storefront-home.png)
+
+### 2. Branch-Aware Product Catalog & Comparison
+![Branch-Aware Product Catalog](docs/screenshots/product-catalog.png)
+
+### 3. Product Detail, Live Stock & Policies
+![Product Detail](docs/screenshots/product-detail.png)
+
+### 4. Authentication & Customer Onboarding
+![Customer Login](docs/screenshots/auth-login.png)
+
+### 5. Admin ERP & Shipper Delivery Portal
+![Admin & Delivery Portal](docs/screenshots/admin-portal.png)
 
 ---
 
 ## Key Features
 
 ### Customer Storefront (`fontend/`)
-- **Branch-Aware Catalog & Search:** Locale-aware SEO product URLs, category filtering, price history & price watch, product comparison, and smart search.
-- **Checkout, Payments & Promotions:** Coupon engine, flash deals, loyalty points, membership tiers, idempotency-guarded order placement, and order tracking.
-- **Real-Time Shared Family Cart:** Multi-user collaborative cart synchronization powered by **Socket.io** (`backend/services/familyCartSocket.js`).
-- **AI-Assisted Shopping & Q&A (OpenRouter LLM):**
-  - **Smart Recipe Generation & Enrichment** (`backend/services/aiService.js`, `backend/controllers/recipeController.js`): Generates structured JSON recipes and enriches nutrition/ingredients with schema validation and local rule-based fallback.
-  - **Product Q&A Assistant** (`backend/services/qaAiService.js`, `backend/controllers/productController.js`): Generates grounded answers for customer product questions with heuristic fallback.
-  - **Content Summarization** (`backend/services/aiSummaryService.js`): Summarizes structured product/review content via `backend/utils/aiClient.js`.
-  - **Multi-Model Fallback Chain** (`backend/utils/aiClient.js`): Defaults to `meta-llama/llama-3.3-70b-instruct:free` with automatic fallback across free OpenRouter models (including Google Gemini and Qwen models) and DB-configurable active models (`AdminSetting`).
-- **Authentication & Account Security:** Email/OTP verification, JWT access & refresh token rotation, **Google OAuth2**, and **Facebook OAuth2**.
-- **Multilingual UI:** Vietnamese, English, and Japanese localization with `react-i18next` (`vi`, `en`, `ja`).
+- **Branch-Aware Catalog & Search**: Live stock per supermarket branch, category dropdown & sidebar filtering, sorting, product comparison, and multilingual UI (`vi`, `en`, `ja`).
+- **Cart, Vouchers & Atomic Checkout**: Server-authoritative pricing, coupon/voucher deduplication, shipping distance calculation, idempotency protection, and COD/online payment flows.
+- **Real-Time Shared Family Cart (`Socket.IO`)**: JWT-authenticated collaborative family rooms with live item sync, quantity voting, budget tracking, and checkout approval.
+- **Order Tracking & Returns**: Real-time delivery stage tracking (`READY_FOR_PICKUP` → `ASSIGNED` → `PICKED_UP` → `OUT_FOR_DELIVERY` → `DELIVERED`), PDF invoice export, and return requests.
+- **Smart Shopping & Loyalty**: Recipe-based grocery recommendations, price watch alerts, gamification rewards, and loyalty points wallet.
+
+### Shipper / Delivery Workflow (`/shipper`, `/delivery`, `/admin/orders`)
+- **Dedicated Shipper Role (`role_id: 6`)**: Fine-grained RBAC (`delivery.read`, `delivery.write`, `orders.read`) with automatic redirect to the Delivery Portal and locked branch filtering.
+- **Atomic Order Claiming**: Conditional `findOneAndUpdate` prevents concurrent double-claiming of `READY_FOR_PICKUP` orders across shippers.
+- **Strict State Machine & COD Reconciliation**: Enforces step-by-step transitions (`ASSIGNED → PICKED_UP → OUT_FOR_DELIVERY → DELIVERED | FAILED_DELIVERY → OUT_FOR_DELIVERY | RETURNED`), mandatory failure reasons (`>= 5` chars), COD collection timestamps, and automatic loyalty point awards on COD delivery.
 
 ### Admin & Multi-Branch ERP (`backend/` + `fontend/src/admin/`)
-- **ERP Inventory Lifecycle:** Multi-branch inventory tracking across `Branch`, `BranchProduct`, `InventoryBatch`, `ImportOrder`, `ImportReceipt`, `StockMovement`, and `Supplier` models (41 Mongoose models total).
-- **Custom RBAC:** Fine-grained `Role` and `Permission` management with admin route guards (`AdminRolesPermissions.tsx`).
-- **Marketing & Support Operations:** Popup ads, hot deals, event management, return requests, and support tickets.
-- **Resilient Async Processing (`backend/services/queueService.js`):**
-  - **Redis (`ioredis`)** caching and **BullMQ** queues for three workloads: `NotificationQueue` (concurrency 5), `AuditQueue` (concurrency 3), and `EmailQueue` (concurrency 2), each configured with 3 retries and exponential backoff.
-  - **Dead Letter Queue (`DeadLetterQueue`)** for permanently failed jobs, inspectable via admin route (`getFailedJobs` in `backend/routes/admin.js`).
-  - **Graceful Degradation:** Automatically falls back to in-memory job execution and in-memory DLQ tracking when Redis is unavailable.
+- **FIFO Inventory & Purchasing**: Purchase orders, import receipts, batch expiry tracking, stock movements (`movement_type`), and idempotent stock/coupon rollback on cancellation or return.
+- **Custom RBAC & Audit Logs**: Dynamic role-permission enforcement (`super_admin`, `admin`, `manager`, `staff`, `shipper`) across every admin API and UI route.
+- **Resilient Background Jobs**: BullMQ/Redis queues with graceful in-memory fallback, payment timeout scheduler, reconciliation, and automated backups.
 
 ---
 
 ## Architecture Overview
 
 ```text
-┌──────────────────────────────────────────────────────────┐
-│  React 19 + TypeScript + Redux Toolkit + Tailwind CSS 4  │
-│  (Vite SPA · Storefront · Admin ERP · Socket.io Client)  │
-└───────────────────────────┬──────────────────────────────┘
-                            │ REST API (HTTPS) + WebSocket
-┌───────────────────────────▼──────────────────────────────┐
-│            Node.js + Express 4 REST & Socket.io          │
-│  • JWT + Refresh Tokens + Google & Facebook OAuth2       │
-│  • Custom Role/Permission RBAC & Rate Limiting           │
-│  • OpenRouter LLM Client (Multi-Model Fallback Chain)    │
-└──────┬────────────────────┬──────────────────────┬───────┘
-       │                    │                      │
-┌──────▼──────┐     ┌───────▼────────┐     ┌───────▼──────────────────┐
-│   MongoDB   │     │     Redis      │     │         BullMQ           │
-│ (41 Models) │     │ (API Caching)  │     │ (Notification/Audit/     │
-│             │     │                │     │  Email Queues + DLQ)     │
-└─────────────┘     └────────────────┘     └──────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────┐
+│                   React 19 + TypeScript + Vite SPA                   │
+│   Storefront  │  Family Cart (Socket.IO)  │  Admin ERP & Shipper UI  │
+└─────────────────────────────────┬────────────────────────────────────┘
+                                  │ REST (/api/*) + JWT Socket.IO
+┌─────────────────────────────────▼────────────────────────────────────┐
+│                Node.js + Express + Socket.IO API Server              │
+│   Auth/RBAC  │  Atomic Inventory  │  Orders/Shipper  │  Promotions   │
+└──────────────┬───────────────────────────────────────┬───────────────┘
+               │                                       │
+┌──────────────▼──────────────┐          ┌─────────────▼───────────────┐
+│     MongoDB + Mongoose      │          │      Redis + BullMQ         │
+│  41+ Models & Transactions  │          │  Locks, Queues & Schedulers │
+└─────────────────────────────┘          └─────────────────────────────┘
 ```
+
+---
+
+## Security & Production Hardening
+
+- **Atomic Inventory & Anti-Tampering**: Conditional `$gte`/`$inc` stock & FIFO batch deductions, strict positive-integer quantity validation, server-side price/voucher resolution, and deterministic lock ordering.
+- **Payment & Financial Integrity**: Server-verified order ownership & totals, fail-closed `crypto.timingSafeEqual` bank webhook verification, production sandbox lockouts, COD timeout protection, and paid-only wallet refunds.
+- **RBAC, IDOR & Injection Defense**: Dynamic `Role`-based permission resolution, isolated `family_cart:*` Socket.IO namespaces with JWT auth, allowlisted file serving with magic-byte + path-traversal checks, HTML-escaped invoice rendering (XSS defense), and ReDoS-safe regex escaping.
 
 ---
 
 ## Tech Stack
 
-| Layer | Technologies (verified in source) |
-|---|---|
-| **Frontend** | React 19, TypeScript, Redux Toolkit, React Router 7, Tailwind CSS 4, Vite, `socket.io-client`, `react-i18next`, `react-hook-form`, React Leaflet |
-| **Backend** | Node.js (ESM), Express 4 (JavaScript), Mongoose 8, Socket.io 4, Swagger UI Express |
-| **Data & Queue** | MongoDB, Redis (`ioredis`), BullMQ (`NotificationQueue`, `AuditQueue`, `EmailQueue`, `DeadLetterQueue`) |
-| **Auth & Security** | JWT (`jsonwebtoken` + refresh tokens), `google-auth-library`, `passport-facebook`, custom Role/Permission RBAC, `express-rate-limit`, `express-mongo-sanitize` |
-| **AI Integration** | OpenRouter API (`meta-llama/llama-3.3-70b-instruct:free` default with multi-model fallback chain and rule-based/heuristic fallbacks) |
+| Layer | Technologies |
+| --- | --- |
+| **Frontend** | React 19, TypeScript, Vite 7, Tailwind CSS v4, Redux Toolkit, React Router 7, i18next, Leaflet, Recharts |
+| **Backend** | Node.js (ESM), Express 4, Mongoose 8, Socket.IO 4, Zod 4, Multer, Winston |
+| **Data & Queue** | MongoDB, Redis (`ioredis`), BullMQ, `node-cron` |
+| **Auth & Security** | JWT (access + refresh rotation), bcryptjs, Google OAuth, Passport Facebook, Helmet, Rate Limiter |
+| **Testing** | Node.js built-in test runner (`node:test`), TypeScript strict build (`tsc -b`) |
 
 ---
 
 ## Project Structure
 
 ```text
-retail-ecommerce-erp/
-├── backend/
-│   ├── config/          # MongoDB, CORS, Passport Facebook, Swagger config
-│   ├── controllers/     # Auth, orders, checkout, branch inventory, RBAC, promotions, support
-│   ├── middlewares/     # JWT auth, cacheMiddleware, rateLimiters, maintenanceGuard
-│   ├── models/          # 41 Mongoose schemas (Branch, InventoryBatch, Order, Role, Permission, ...)
-│   ├── routes/          # Express REST route definitions
-│   ├── services/        # redisService, queueService (BullMQ + DLQ), familyCartSocket, aiService, qaAiService, aiSummaryService
-│   ├── tests/           # Node built-in test runner integration specs
-│   └── utils/           # jwt.js, aiClient.js, auditLogger.js
-├── fontend/
-│   └── src/
-│       ├── admin/       # ERP admin pages, guards, and Redux slices
-│       ├── components/  # Reusable UI components
-│       ├── i18n/        # Vietnamese, English, and Japanese translations
-│       ├── pages/       # Storefront, SharedFamilyCart, SmartShopping, Checkout
-│       └── slices/      # Redux Toolkit state slices
-├── docs/screenshots/    # Application screenshots captured with sample data
-└── .github/workflows/   # CI workflow (backend syntax check + frontend TypeScript & Vite build)
+├── backend/              # Express API, Mongoose models, services, RBAC & tests
+├── fontend/              # React 19 + TypeScript storefront, Admin ERP & Shipper UI
+├── docs/screenshots/     # 1440px UI showcase captures
+└── vercel.json           # Frontend SPA deployment configuration
 ```
-
----
-
-## Screenshots
-
-Captured from the application running locally with sample data (no personal data):
-
-### Storefront Home
-![Storefront Home](./docs/screenshots/storefront-home.png)
-
-### Branch-Aware Product Catalog
-![Product Catalog](./docs/screenshots/product-catalog.png)
-
-### Admin ERP Portal
-![Admin ERP Portal](./docs/screenshots/admin-portal.png)
 
 ---
 
 ## Getting Started
 
-### Prerequisites
-- Node.js 20+ (tested with Node 22 in CI)
-- MongoDB (local instance or MongoDB Atlas)
-- Redis (optional — caching and BullMQ queues degrade gracefully to in-memory mode when Redis is offline)
+1. **Install dependencies**
+   ```bash
+   cd backend && npm install
+   cd ../fontend && npm install
+   ```
+2. **Configure environment variables**
+   - Copy `backend/.env.example` to `backend/.env` and configure `MONGODB_URI`, `JWT_SECRET`, `PAYMENT_WEBHOOK_TOKEN`, and optional OAuth/Redis/SMTP keys.
+3. **Run development servers**
+   ```bash
+   # Terminal 1 — Backend API (port 3001)
+   cd backend && npm run dev
 
-### 1. Clone the Repository
-```bash
-git clone https://github.com/catim07/retail-ecommerce-erp.git
-cd retail-ecommerce-erp
-```
-
-### 2. Configure Environment Variables
-Copy the example templates and provide your own local/development credentials (never commit `.env` files):
-
-```bash
-cp backend/.env.example backend/.env
-cp fontend/.env.example fontend/.env
-```
-
-### 3. Run the Backend
-```bash
-cd backend
-npm install
-npm run dev
-```
-
-### 4. Run the Frontend
-```bash
-cd fontend
-npm install
-npm run dev
-```
-
-### 5. Integration Tests
-With the backend server running on `http://localhost:3001`:
-```bash
-cd backend
-npm test
-```
+   # Terminal 2 — Frontend Vite SPA (port 5173)
+   cd fontend && npm run dev
+   ```
 
 ---
 
-## My Role
+## Testing
 
-- **Full-Stack Developer (Sole Git Author — 25/25 repository commits):** Designed and implemented the 41-model MongoDB schema, multi-branch ERP inventory lifecycle, JWT/OAuth2 authentication, custom RBAC, Redis caching, BullMQ async queues (`NotificationQueue`, `AuditQueue`, `EmailQueue`, `DeadLetterQueue`), Socket.io real-time shared family cart, OpenRouter AI recipe/Q&A/summary services, and the React 19 + TypeScript storefront and admin dashboard.
+```bash
+# Backend API & security regression tests (requires running backend on :3001)
+cd backend && npm test
+
+# Backend RBAC & inventory hardening unit tests
+cd backend && node --test --test-force-exit tests/commerceHardening.test.js
+
+# Frontend TypeScript & Vite production build
+cd fontend && npm run build
+```
+

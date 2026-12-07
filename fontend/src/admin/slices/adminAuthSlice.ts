@@ -15,6 +15,20 @@ interface AdminAuthState {
   _initialized: boolean;
 }
 
+const isShipperRole = (admin?: AdminUser | null): boolean => {
+  if (!admin) return false;
+  const key = String(admin.role_key || admin.role || '').trim().toLowerCase();
+  return key === 'shipper' || Number(admin.role_id) === 6;
+};
+
+const getLockedBranchId = (admin?: AdminUser | null): string | null => {
+  if (!admin) return null;
+  if (!isManagerRole(admin) && !isShipperRole(admin)) return null;
+  const branchId = String(admin.branch_id || admin.branch || '').trim();
+  if (!branchId || branchId === 'ALL') return null;
+  return branchId;
+};
+
 const loadAdminFromStorage = (): AdminAuthState => {
   let adminBranchId = 'ALL';
   try {
@@ -28,8 +42,14 @@ const loadAdminFromStorage = (): AdminAuthState => {
     const token = localStorage.getItem('admin_token');
     const adminStr = localStorage.getItem('admin_user');
     if (token && adminStr) {
+      const parsedAdmin: AdminUser = JSON.parse(adminStr);
+      const lockedBranch = getLockedBranchId(parsedAdmin);
+      if (lockedBranch) {
+        adminBranchId = lockedBranch;
+        localStorage.setItem('admin_current_branch_id', lockedBranch);
+      }
       return {
-        admin: JSON.parse(adminStr),
+        admin: parsedAdmin,
         token,
         adminBranchId,
         status: 'success',
@@ -42,6 +62,7 @@ const loadAdminFromStorage = (): AdminAuthState => {
     void _e;
     localStorage.removeItem('admin_token');
     localStorage.removeItem('admin_user');
+    localStorage.removeItem('admin_info');
   }
   return {
     admin: null,
@@ -76,6 +97,7 @@ export const adminLogin = createAsyncThunk<
 export const adminLogout = createAsyncThunk('adminAuth/logout', async () => {
   localStorage.removeItem('admin_token');
   localStorage.removeItem('admin_user');
+  localStorage.removeItem('admin_info');
   localStorage.removeItem('admin_current_branch_id');
 });
 
@@ -112,6 +134,7 @@ export const adminVerifySession = createAsyncThunk<
         if (roleId === 1) role = 'super_admin';
         else if (roleId === 4) role = 'manager';
         else if (roleId === 5) role = 'staff';
+        else if (roleId === 6) role = 'shipper';
         else role = 'admin';
       }
 
@@ -150,8 +173,10 @@ export const adminAuthSlice = createSlice({
       state.error = null;
     },
     setAdminBranch: (state, action) => {
-      state.adminBranchId = action.payload;
-      localStorage.setItem('admin_current_branch_id', action.payload);
+      const lockedBranch = getLockedBranchId(state.admin);
+      const nextBranch = lockedBranch || action.payload;
+      state.adminBranchId = nextBranch;
+      localStorage.setItem('admin_current_branch_id', nextBranch);
     }
   },
   extraReducers: (builder) => {
@@ -165,12 +190,10 @@ export const adminAuthSlice = createSlice({
         state.admin = action.payload.admin;
         state.token = action.payload.token;
         state._initialized = true;
-        if (state.admin && isManagerRole(state.admin)) {
-          const mBranch = String(state.admin.branch_id || state.admin.branch || '');
-          if (mBranch) {
-            state.adminBranchId = mBranch;
-            localStorage.setItem('admin_current_branch_id', mBranch);
-          }
+        const lockedBranch = getLockedBranchId(state.admin);
+        if (lockedBranch) {
+          state.adminBranchId = lockedBranch;
+          localStorage.setItem('admin_current_branch_id', lockedBranch);
         }
       })
       .addCase(adminLogin.rejected, (state, action) => {
@@ -196,12 +219,10 @@ export const adminAuthSlice = createSlice({
         state.admin = action.payload.admin;
         state.token = action.payload.token;
         state._initialized = true;
-        if (state.admin && isManagerRole(state.admin)) {
-          const mBranch = String(state.admin.branch_id || state.admin.branch || '');
-          if (mBranch) {
-            state.adminBranchId = mBranch;
-            localStorage.setItem('admin_current_branch_id', mBranch);
-          }
+        const lockedBranch = getLockedBranchId(state.admin);
+        if (lockedBranch) {
+          state.adminBranchId = lockedBranch;
+          localStorage.setItem('admin_current_branch_id', lockedBranch);
         }
       })
       .addCase(adminVerifySession.rejected, (state) => {

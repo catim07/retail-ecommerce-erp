@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { adminLogin, clearAdminError } from '../slices/adminAuthSlice';
+import { hasPermission } from '../utils/permission';
+import BrandLogo from '../../components/BrandLogo';
+import { toast } from '../../components/Toast/toastEvent';
 
 const AdminLogin: React.FC = () => {
   const { i18n } = useTranslation();
@@ -52,12 +55,14 @@ const AdminLogin: React.FC = () => {
   };
 
   const [showPassword, setShowPassword] = useState(false);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => localStorage.getItem('admin_remembered_email') || '');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('admin_remembered_email')));
   const [emailError, setEmailError] = useState('');
   
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const location = useLocation();
   const { status, error } = useAppSelector((state) => state.adminAuth);
 
   const validateEmail = (val: string) => {
@@ -85,9 +90,31 @@ const AdminLogin: React.FC = () => {
       return;
     }
 
+    if (rememberMe) {
+      localStorage.setItem('admin_remembered_email', email.trim());
+    } else {
+      localStorage.removeItem('admin_remembered_email');
+    }
+
     const resultAction = await dispatch(adminLogin({ email, password }));
     if (adminLogin.fulfilled.match(resultAction)) {
-      navigate('/admin/dashboard', { replace: true });
+      const loggedInAdmin = resultAction.payload.admin;
+      const isShipper =
+        String(loggedInAdmin?.role_key || loggedInAdmin?.role || '').toLowerCase() === 'shipper' ||
+        Number(loggedInAdmin?.role_id) === 6;
+
+      const params = new URLSearchParams(location.search);
+      const redirectParam = params.get('redirect') || '';
+      const safeRedirect =
+        redirectParam.startsWith('/admin') && !redirectParam.startsWith('/admin/login')
+          ? redirectParam
+          : '';
+
+      if (isShipper || !hasPermission(loggedInAdmin, 'dashboard.read')) {
+        navigate(safeRedirect || '/admin/orders', { replace: true });
+      } else {
+        navigate(safeRedirect || '/admin/dashboard', { replace: true });
+      }
     }
   };
 
@@ -102,9 +129,9 @@ const AdminLogin: React.FC = () => {
 
       <main className="relative z-10 w-full max-w-[480px] px-6">
         {/* Logo & Branding */}
-        <div className="text-center mb-10">
+        <div className="text-center mb-8">
           <div className="inline-flex items-center justify-center mb-4">
-            <span className="text-primary font-black text-4xl tracking-tighter uppercase">Retail ERP</span>
+            <BrandLogo variant="onLight" size="lg" subtitle="Admin & Delivery Portal" />
           </div>
           <h1 className="text-on-surface font-headline text-2xl font-bold tracking-tight mb-2">
             {tLocal('title')}
@@ -136,7 +163,7 @@ const AdminLogin: React.FC = () => {
                   className={`w-full bg-surface-container-low border rounded-xl py-3.5 pl-11 pr-4 text-on-surface text-sm focus:ring-2 focus:ring-primary/20 transition-all outline-none placeholder:text-secondary/50 ${
                     emailError ? 'border-red-500' : 'border-transparent'
                   }`}
-                  placeholder="admin@retail-erp.local"
+                  placeholder="admin@lottemart.vn"
                   type="text"
                   value={email}
                   onChange={(e) => {
@@ -193,14 +220,20 @@ const AdminLogin: React.FC = () => {
                 <input
                   className="peer h-5 w-5 rounded border-none bg-surface-container-high text-primary focus:ring-primary/20 transition-all cursor-pointer"
                   type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
                 />
                 <span className="text-sm text-secondary font-medium group-hover:text-on-surface transition-colors">
                   {tLocal('rememberMe')}
                 </span>
               </label>
-              <a href="#" className="text-sm font-semibold text-primary hover:text-primary-container transition-colors">
+              <button
+                type="button"
+                onClick={() => toast.info('Vui lòng liên hệ quản trị viên hệ thống (IT Helpdesk: 1800 599 907) để cấp lại mật khẩu nội bộ.')}
+                className="text-sm font-semibold text-primary hover:text-primary-container transition-colors cursor-pointer"
+              >
                 {tLocal('forgotPassword')}
-              </a>
+              </button>
             </div>
 
             {/* Login Button */}
@@ -220,29 +253,31 @@ const AdminLogin: React.FC = () => {
           <p className="text-sm text-secondary font-medium">
             {tLocal('contactSupport')}
           </p>
-          <div className="flex items-center justify-center gap-6 opacity-40 grayscale hover:opacity-100 transition-opacity">
-            <img
-              className="h-6 w-auto"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuCCev-ZA-MHmKBePJrx2eTF5MSatXftQ-T4XTev4OUMVHBtiA2XTsCCmD0G2acwNAxqwAWJSREzVagnCzIORG26mY8BA08-ylRa6grsVA0uDH8vCDStgFU2nmEyhxlTF-o47nAFewU1UVEioDkaq4hDMuzDhuH9pML2DjyB-q1yY0YOrnbQ13YyLb7BgGgv9Lwa01un_I3d9ua0h3acsyy9YiclXD0w8EiLtzOeTXttwvUFJH-sAP3ooJqa6rqOE3K8pPlwKGrs1BI"
-              alt="Security badge"
-            />
-            <div className="h-4 w-[1px] bg-outline-variant" />
-            <img
-              className="h-6 w-auto"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuDnJ0Oau7HqjA4RaWYWGSrkeGzW6626qotZF7vzt2Fvka5TN4VLWkaJx8KbW19RopFDHlqiELyOGFd1qZtD8mQ4-lp_1p3fFuSqyQHnhEJyish9INAKRVXv8HXcOXAc-Z8_4pattj_Eu2ovuGKE_bgRAdw7o93f1vKt_77ahV23JPyFyREHHD962ZfGOJW8HjOJR9Jbx8Xj3lpGbF2k_d-QsIPtmxfZYui6Di86Ui0_dCZAHdbwHOb24V-mxAZFkb4YJ6HJKhTZ9k4"
-              alt="Enterprise badge"
-            />
+          <div className="flex items-center justify-center gap-4 text-slate-500">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold">
+              <span className="material-symbols-outlined text-[16px] text-emerald-600">verified_user</span>
+              TLS / RBAC Protected
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold">
+              <span className="material-symbols-outlined text-[16px] text-primary">shield_lock</span>
+              Enterprise Portal
+            </span>
           </div>
           <p className="text-[10px] text-secondary/60 font-medium tracking-widest uppercase">
-            © 2026 Retail ERP • Internal Security Protocol v4.2
+            © {new Date().getFullYear()} Lotte Mart Vietnam • Internal Security Protocol
           </p>
         </footer>
       </main>
 
       {/* Floating Support Button */}
-      <div className="fixed bottom-8 right-8">
-        <button type="button" className="h-14 w-14 bg-surface-container-lowest text-secondary rounded-full shadow-lg border border-surface-container-high flex items-center justify-center hover:text-primary hover:shadow-xl transition-all">
-          <span className="material-symbols-outlined text-[24px]">contact_support</span>
+      <div className="fixed bottom-6 right-6">
+        <button
+          type="button"
+          onClick={() => toast.info('Hỗ trợ kỹ thuật nội bộ IT: support@lottemart.vn • Hotline 1800 599 907')}
+          title="Hỗ trợ kỹ thuật IT"
+          className="h-12 w-12 bg-surface-container-lowest text-secondary rounded-full shadow-lg border border-surface-container-high flex items-center justify-center hover:text-primary hover:shadow-xl transition-all cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-[22px]">contact_support</span>
         </button>
       </div>
     </div>

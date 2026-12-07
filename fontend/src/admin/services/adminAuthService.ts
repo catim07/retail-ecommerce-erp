@@ -9,6 +9,7 @@ const mapAdmin = (raw: any) => {
     if (roleId === 1) role = 'super_admin';
     else if (roleId === 4) role = 'manager';
     else if (roleId === 5) role = 'staff';
+    else if (roleId === 6) role = 'shipper';
     else role = 'admin';
   }
 

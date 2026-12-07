@@ -3,6 +3,7 @@ import type { Promotion, Product } from '../../types';
 import { Countdown } from '../Countdown/Countdown';
 import { dataService } from '../../services/dataService';
 import { toast } from '../Toast/toastEvent';
+import { resolveImageUrl, fallbackProductImage } from '../../utils/imageUrl';
 import { useAppSelector } from '../../store';
 import { useNavigate } from 'react-router-dom';
 
@@ -70,10 +71,11 @@ export const PromotionDetailModal: React.FC<PromotionDetailModalProps> = ({ prom
         className="bg-white dark:bg-slate-900 rounded-2xl w-full max-w-2xl overflow-hidden shadow-2xl animate-in zoom-in-95 duration-200"
         onClick={e => e.stopPropagation()}
       >
-        <div className="relative h-64">
+        <div className="relative h-64 bg-gradient-to-br from-[#C1121F] to-slate-900">
           <img 
              alt={promotion.title}
-             src={promotion.image_url || "https://source.unsplash.com/random/800x600/?sale,promotion"}
+             src={resolveImageUrl(promotion.image_url) || fallbackProductImage}
+             onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }}
              className="w-full h-full object-cover"
           />
           <button 
@@ -114,7 +116,7 @@ export const PromotionDetailModal: React.FC<PromotionDetailModalProps> = ({ prom
                <div className="flex gap-3 overflow-x-auto pb-2 -mx-1 px-1 snap-x">
                  {products.map(p => (
                    <div key={p.id} className="w-20 shrink-0 snap-start flex flex-col items-center">
-                     <img src={p.images?.[0] || 'https://via.placeholder.com/150'} alt={p.name} className="w-16 h-16 rounded-xl border border-gray-100 dark:border-slate-800 object-cover mb-2" />
+                     <img src={resolveImageUrl(p.images?.[0]) || fallbackProductImage} onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }} alt={p.name} className="w-16 h-16 rounded-xl border border-gray-100 dark:border-slate-800 object-contain p-1 bg-white mb-2" />
                      <span className="text-[10px] line-clamp-2 text-center text-gray-500">{p.name}</span>
                    </div>
                  ))}

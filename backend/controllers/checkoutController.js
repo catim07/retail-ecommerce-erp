@@ -7,12 +7,13 @@ const normalizePayload = (body) => {
     branchId: body?.branchId || body?.branch_id || body?.cart?.branchId || body?.cart?.branch_id || null,
     couponCode: body?.couponCode || body?.coupon_code || null,
     shippingFeeBase: body?.shippingFeeBase,
+    address: body?.address || body?.orderAddress || body?.order_address || null,
   };
 };
 
 export const calculate = async (req, res) => {
   try {
-    const { cartItems, branchId, couponCode, shippingFeeBase } = normalizePayload(req.body);
+    const { cartItems, branchId, couponCode, shippingFeeBase, address } = normalizePayload(req.body);
     const userId = req.user ? (req.user._id || req.user.id) : null;
 
     const breakdown = await calculateCheckoutTotals({
@@ -21,6 +22,9 @@ export const calculate = async (req, res) => {
       couponCode,
       shippingFeeBase,
       userId,
+      address,
+      product_voucher_id: req.body.product_voucher_id,
+      shipping_voucher_id: req.body.shipping_voucher_id,
     });
 
     return res.json({ success: true, data: breakdown });
@@ -31,7 +35,7 @@ export const calculate = async (req, res) => {
 
 export const preview = async (req, res) => {
   try {
-    const { cartItems, branchId, couponCode, shippingFeeBase } = normalizePayload(req.body);
+    const { cartItems, branchId, couponCode, shippingFeeBase, address } = normalizePayload(req.body);
     const userId = req.user ? (req.user._id || req.user.id) : null;
 
     const breakdown = await calculateCheckoutTotals({
@@ -40,6 +44,9 @@ export const preview = async (req, res) => {
       couponCode,
       shippingFeeBase,
       userId,
+      address,
+      product_voucher_id: req.body.product_voucher_id,
+      shipping_voucher_id: req.body.shipping_voucher_id,
     });
 
     return res.json({

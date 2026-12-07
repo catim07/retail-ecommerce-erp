@@ -21,7 +21,13 @@ const AdminBranchFilter: React.FC<Props> = ({ value, onChange, className }) => {
   const { t } = useTranslation();
 
   const isManager = isManagerRole(admin);
-  const adminBranchId = admin?.branch_id || admin?.branch || '';
+  const isShipper =
+    String(admin?.role_key || admin?.role || '').trim().toLowerCase() === 'shipper' ||
+    Number(admin?.role_id) === 6;
+  const adminBranchId = String(admin?.branch_id || admin?.branch || '').trim();
+  const isLockedToBranch = Boolean(
+    adminBranchId && adminBranchId !== 'ALL' && (isManager || isShipper)
+  );
 
   // Load branches once
   useEffect(() => {
@@ -30,23 +36,25 @@ const AdminBranchFilter: React.FC<Props> = ({ value, onChange, className }) => {
     });
   }, []);
 
-  // If manager, force their branch_id and don't show dropdown
+  // Force locked branch_id for both Manager and branch-assigned Shipper
   useEffect(() => {
-    if (isManager && adminBranchId && value !== adminBranchId) {
+    if (isLockedToBranch && value !== adminBranchId) {
       onChange(adminBranchId);
     }
-  }, [isManager, adminBranchId, value, onChange]);
+  }, [isLockedToBranch, adminBranchId, value, onChange]);
 
-  // Manager: show read-only label
-  if (isManager) {
+  // Manager or Shipper with specific assigned branch: show read-only label
+  if (isLockedToBranch) {
     const myBranch = branches.find(
       (b) => String(b.id || (b as any)?._id) === String(adminBranchId)
     );
     return (
       <div className={`flex items-center gap-2 px-4 py-3 bg-blue-50 border border-blue-200 rounded-xl text-sm font-bold text-blue-700 ${className || ''}`}>
         <span className="material-symbols-outlined text-sm">storefront</span>
-        {t('adminDash.branchLabel', { defaultValue: 'Branch' })}: {myBranch?.name || adminBranchId}
-        <span className="text-[10px] font-normal text-blue-500 ml-1">(Manager)</span>
+        {t('adminDash.branchLabel', { defaultValue: 'Chi nhánh' })}: {myBranch?.name || adminBranchId}
+        <span className="text-[10px] font-normal text-blue-500 ml-1">
+          ({isShipper ? 'Shipper' : 'Manager'})
+        </span>
       </div>
     );
   }

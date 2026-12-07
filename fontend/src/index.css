@@ -1,18 +1,138 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --surface: #f8f9fa;
+  --surface-bright: #f8f9fa;
+  --surface-dim: #d9dadb;
+  --surface-variant: #e1e3e4;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f3f4f5;
+  --surface-container: #edeeef;
+  --surface-container-high: #e7e8e9;
+  --surface-container-highest: #e1e3e4;
+  --inverse-surface: #2e3132;
+  --on-surface: #191c1d;
+  --on-surface-variant: #5c403d;
+  --outline: #906f6c;
+  --outline-variant: #e5bdb9;
+}
+
+.dark {
+  --surface: #020617;
+  --surface-bright: #1e293b;
+  --surface-dim: #020617;
+  --surface-variant: #334155;
+  --surface-container-lowest: #0f172a;
+  --surface-container-low: #1e293b;
+  --surface-container: #334155;
+  --surface-container-high: #475569;
+  --surface-container-highest: #64748b;
+  --inverse-surface: #f8fafc;
+  --on-surface: #f8fafc;
+  --on-surface-variant: #cbd5e1;
+  --outline: #475569;
+  --outline-variant: #334155;
+}
+
 @theme {
   --color-lotteRed: #E60012;
   --color-lotteYellow: #FFD400;
+
+  --color-primary: #970012;
+  --color-primary-container: #c1121f;
+  --color-on-primary: #ffffff;
+  --color-on-primary-container: #ffd2ce;
+  --color-primary-fixed: #ffdad6;
+  --color-primary-fixed-dim: #ffb3ad;
+  --color-on-primary-fixed: #410003;
+  --color-on-primary-fixed-variant: #930011;
+  --color-inverse-primary: #ffb3ad;
+  --color-surface-tint: #bd0d1d;
+
+  --color-secondary: #a43a36;
+  --color-secondary-container: #fd7d74;
+  --color-on-secondary: #ffffff;
+  --color-on-secondary-container: #721515;
+  --color-secondary-fixed: #ffdad6;
+  --color-secondary-fixed-dim: #ffb3ad;
+  --color-on-secondary-fixed: #410003;
+  --color-on-secondary-fixed-variant: #842321;
+
+  --color-tertiary: #004c7f;
+  --color-tertiary-container: #0064a6;
+  --color-on-tertiary: #ffffff;
+  --color-on-tertiary-container: #c6dfff;
+  --color-tertiary-fixed: #d1e4ff;
+  --color-tertiary-fixed-dim: #9dcaff;
+  --color-on-tertiary-fixed: #001d35;
+  --color-on-tertiary-fixed-variant: #00497c;
+
+  --color-error: #ba1a1a;
+  --color-error-container: #ffdad6;
+  --color-on-error: #ffffff;
+  --color-on-error-container: #93000a;
+
+  --color-background: var(--surface);
+  --color-on-background: var(--on-surface);
+  --color-background-light: #f8f9fa;
+  --color-background-dark: #020617;
+
+  --color-surface: var(--surface);
+  --color-surface-bright: var(--surface-bright);
+  --color-surface-dim: var(--surface-dim);
+  --color-surface-variant: var(--surface-variant);
+  --color-surface-container-lowest: var(--surface-container-lowest);
+  --color-surface-container-low: var(--surface-container-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-container-high: var(--surface-container-high);
+  --color-surface-container-highest: var(--surface-container-highest);
+  --color-inverse-surface: var(--inverse-surface);
+  --color-inverse-on-surface: #f0f1f2;
+  --color-on-surface: var(--on-surface);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+
+  --font-headline: "Nunito", "Plus Jakarta Sans", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Nunito", sans-serif;
+  --font-body: "Inter", "Plus Jakarta Sans", sans-serif;
+  --font-label: "Inter", sans-serif;
 }
-*{
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    overflow-x: clip;
+    font-family: "Inter", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  }
+}
+
+.material-symbols-outlined {
+  font-variation-settings: "FILL" 0, "wght" 500, "GRAD" 0, "opsz" 24;
+  vertical-align: middle;
+}
+
+.material-symbols-filled {
+  font-variation-settings: "FILL" 1, "wght" 500, "GRAD" 0, "opsz" 24;
 }
 
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .animate-fade-in {
@@ -25,7 +145,7 @@
   }
 }
 
-/* Premium Sleek Scrollbars */
+/* Sleek Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;

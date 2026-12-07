@@ -2,6 +2,9 @@ import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import type { PayloadAction } from '@reduxjs/toolkit';
 import type { User } from '../types';
 import { authService } from '../services/authService';
+import httpClient from '../api/httpClient';
+import { endpoints } from '../api/endpoints';
+import { socket } from '../services/socket';
 
 interface LoginPayload {
   emailOrPhone: string;
@@ -31,6 +34,23 @@ interface AuthState {
 const clearTokenStorage = () => {
   localStorage.removeItem('lottemart_token');
   localStorage.removeItem('lottemart_refresh_token');
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('refreshToken');
+};
+
+const revokeSessionOnServerBestEffort = (accessToken?: string | null, refreshToken?: string | null) => {
+  if (!accessToken && !refreshToken) return;
+  try {
+    void httpClient
+      .post(
+        endpoints.auth.logout,
+        refreshToken ? { refreshToken } : {},
+        accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined
+      )
+      .catch(() => {});
+  } catch {
+    // Best-effort server revocation
+  }
 };
 
 const persistAuthState = (state: AuthState) => {
@@ -254,6 +274,15 @@ export const authSlice = createSlice({
   initialState,
   reducers: {
     logout: (state) => {
+      const activeToken = state.token || localStorage.getItem('lottemart_token') || localStorage.getItem('accessToken');
+      const activeRefreshToken = localStorage.getItem('lottemart_refresh_token') || localStorage.getItem('refreshToken');
+      revokeSessionOnServerBestEffort(activeToken, activeRefreshToken);
+      try {
+        socket.disconnect();
+      } catch {
+        // Best-effort socket disconnect on logout
+      }
+
       state.user = null;
       state.token = null;
       state.isAuthenticated = false;
@@ -270,6 +299,7 @@ export const authSlice = createSlice({
       localStorage.removeItem('addressState');
       localStorage.removeItem('paymentState');
       localStorage.removeItem('supportState');
+      localStorage.removeItem('lotte_cart_state');
       localStorage.removeItem('cartState');
       localStorage.removeItem('loyaltyState');
       localStorage.removeItem('notificationState');

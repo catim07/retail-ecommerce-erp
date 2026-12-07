@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAppDispatch, useAppSelector } from '../../store';
 import { clearCompareItems, removeCompareItem, selectCompareItems } from '../../slices/compareSlice';
+import { resolveImageUrl, fallbackProductImage } from '../../utils/imageUrl';
 
 const CompareBar: React.FC = () => {
   const { t } = useTranslation();
@@ -48,9 +49,10 @@ const CompareBar: React.FC = () => {
                   className="group relative flex min-w-42.5 max-w-52.5 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-2 py-2 dark:border-slate-700 dark:bg-slate-800"
                 >
                   <img
-                    src={item.image || 'https://via.placeholder.com/64x64?text=SP'}
+                    src={resolveImageUrl(item.image) || fallbackProductImage}
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }}
                     alt={item.name}
-                    className="h-10 w-10 rounded-lg object-cover"
+                    className="h-10 w-10 rounded-lg object-contain bg-white p-0.5"
                   />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-semibold text-slate-800 dark:text-slate-100">{item.name}</p>

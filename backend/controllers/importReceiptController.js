@@ -6,7 +6,41 @@ import BranchProduct from '../models/BranchProduct.js';
 import InventoryBatch from '../models/InventoryBatch.js';
 import StockMovement from '../models/StockMovement.js';
 import { logActivity } from '../services/auditService.js';
-import { appendReceivedQuantities } from './importOrderController.js';
+import { recomputeReceivedQuantities, buildBranchIdQuery } from './importOrderController.js';
+
+const startOptionalTransaction = async () => {
+  let session = null;
+  try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+  } catch (err) {
+    if (session) {
+      try { session.endSession(); } catch {}
+    }
+    session = null;
+  }
+  return {
+    session,
+    commit: async () => {
+      if (session) {
+        await session.commitTransaction();
+        session.endSession();
+        session = null;
+      }
+    },
+    abort: async () => {
+      if (session) {
+        try {
+          if (session.inTransaction()) {
+            await session.abortTransaction();
+          }
+        } catch {}
+        try { session.endSession(); } catch {}
+        session = null;
+      }
+    },
+  };
+};
 
 const makeReceiptCode = () => `IR-${Date.now().toString(36).toUpperCase()}`;
 
@@ -57,7 +91,7 @@ const ensureBranchProduct = async ({ branchId, productId, branchProductId, sessi
   return created[0];
 };
 
-const createBatch = async ({ line, importOrderId, receiptId, supplierId, session }) => {
+const createBatch = async ({ line, quantityOverride, importOrderId, receiptId, supplierId, session }) => {
   const batchCode = line.batch_code || `LOT-${Date.now().toString(36).toUpperCase()}`;
   let supplierName = '';
   if (supplierId) {
@@ -67,24 +101,28 @@ const createBatch = async ({ line, importOrderId, receiptId, supplierId, session
     }
   }
 
+  const batchQuantity = quantityOverride !== undefined && quantityOverride !== null
+    ? Number(quantityOverride)
+    : Number(line.quantity_received || 0);
+
   const [batch] = await InventoryBatch.create([
     {
       branch_product_id: line.branch_product_id,
       batch_code: batchCode,
-      quantity: Number(line.quantity_received || 0),
+      quantity: batchQuantity,
       exp_date: line.expiry_date || null,
       received_date: new Date(),
       cost_price: Number(line.unit_cost || 0),
       supplier_id: supplierId || null,
       supplier_name: supplierName,
-      purchase_order_id: importOrderId,
+      purchase_order_id: importOrderId || null,
       import_receipt_id: receiptId,
     },
   ], { session });
   return batch;
 };
 
-const applyLineDelta = async ({ branchId, line, deltaQty, userId, refType, refId, session, reason }) => {
+const applyLineDelta = async ({ branchId, line, deltaQty, userId, refType, refId, purchaseOrderId = null, supplierId = null, session, reason }) => {
   if (!line?.branch_product_id || !deltaQty) return;
 
   const bp = await BranchProduct.findById(line.branch_product_id).session(session);
@@ -102,9 +140,10 @@ const applyLineDelta = async ({ branchId, line, deltaQty, userId, refType, refId
   if (deltaQty > 0) {
     await createBatch({
       line,
-      importOrderId: line.import_order_id || null,
+      quantityOverride: Number(deltaQty),
+      importOrderId: purchaseOrderId || line.import_order_id || null,
       receiptId: refId,
-      supplierId: line.supplier_id || null,
+      supplierId: supplierId || line.supplier_id || null,
       session,
     });
   } else if (deltaQty < 0) {
@@ -167,8 +206,8 @@ const parseBranchId = (id) => {
 const buildQuery = (req) => {
   const q = {};
   if (req.query?.branch_id && req.query.branch_id !== 'ALL') {
-    const parsed = parseBranchId(req.query.branch_id);
-    if (parsed) q.branch_id = parsed;
+    const branchQuery = buildBranchIdQuery(req.query.branch_id);
+    if (branchQuery) q.branch_id = branchQuery;
   }
   if (req.query?.supplier_id) q.supplier_id = req.query.supplier_id;
   if (req.query?.import_order_id) q.import_order_id = req.query.import_order_id;
@@ -184,7 +223,7 @@ const buildQuery = (req) => {
 export const list = async (req, res) => {
   try {
     const page = Math.max(1, Number(req.query.page || 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)));
+    const limit = Math.min(1000, Math.max(1, Number(req.query.limit || 20)));
     const query = buildQuery(req);
 
     const [total, data] = await Promise.all([
@@ -192,6 +231,7 @@ export const list = async (req, res) => {
       ImportReceipt.find(query)
         .populate('supplier_id', 'name code')
         .populate('import_order_id', 'order_code status branch_id')
+        .populate({ path: 'branch_id', model: 'Branch', select: 'name code' })
         .sort({ created_at: -1 })
         .skip((page - 1) * limit)
         .limit(limit),
@@ -216,7 +256,8 @@ export const detail = async (req, res) => {
   try {
     const receipt = await ImportReceipt.findById(req.params.id)
       .populate('supplier_id', 'name code contact_name phone email')
-      .populate('import_order_id', 'order_code status branch_id');
+      .populate('import_order_id', 'order_code status branch_id')
+      .populate({ path: 'branch_id', model: 'Branch', select: 'name code address' });
 
     if (!receipt) return res.status(404).json({ success: false, message: 'Import receipt not found' });
     return res.json({ success: true, data: receipt });
@@ -226,108 +267,114 @@ export const detail = async (req, res) => {
 };
 
 export const create = async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
-  try {
-    const { import_order_id, supplier_id, branch_id, items, note } = req.body || {};
-    if (!import_order_id) return res.status(400).json({ success: false, message: 'import_order_id is required' });
-    if (!branch_id) return res.status(400).json({ success: false, message: 'branch_id is required' });
+  // Validate required inputs BEFORE starting transaction session
+  const { import_order_id, supplier_id, branch_id, items, note } = req.body || {};
+  if (!import_order_id || !mongoose.Types.ObjectId.isValid(String(import_order_id))) {
+    return res.status(400).json({ success: false, message: 'import_order_id hợp lệ là bắt buộc' });
+  }
+  if (!branch_id) {
+    return res.status(400).json({ success: false, message: 'branch_id is required' });
+  }
+  const normalizedItems = normalizeReceiptItems(items || []);
+  if (normalizedItems.length === 0) {
+    return res.status(400).json({ success: false, message: 'No valid receipt items' });
+  }
 
+  const parsedBranchId = parseBranchId(branch_id);
+  const tx = await startOptionalTransaction();
+  const session = tx.session;
+
+  try {
     const importOrder = await ImportOrder.findById(import_order_id).session(session);
     if (!importOrder) {
-      await session.abortTransaction();
-      session.endSession();
+      await tx.abort();
       return res.status(404).json({ success: false, message: 'Import order not found' });
     }
 
     // ERP Integrity: Prevent receiving against cancelled or fully received Purchase Orders
     if (importOrder.status === 'cancelled') {
-      await session.abortTransaction();
-      session.endSession();
+      await tx.abort();
       return res.status(400).json({ success: false, message: 'Không thể nhận hàng cho Đơn mua hàng đã bị hủy (Cancelled PO)' });
     }
     if (importOrder.status === 'received') {
-      await session.abortTransaction();
-      session.endSession();
+      await tx.abort();
       return res.status(400).json({ success: false, message: 'Đơn mua hàng đã hoàn thành nhập kho (Received PO), không thể tạo thêm phiếu nhận hàng.' });
     }
 
     // ERP Integrity: Ensure branch matches PO branch
-    if (String(branch_id) !== String(importOrder.branch_id)) {
-      await session.abortTransaction();
-      session.endSession();
+    if (String(parsedBranchId) !== String(parseBranchId(importOrder.branch_id))) {
+      await tx.abort();
       return res.status(400).json({ success: false, message: 'Chi nhánh của Phiếu nhận hàng phải trùng khớp với chi nhánh của Đơn mua hàng (Branch mismatch).' });
     }
 
     // ERP Integrity: Ensure supplier matches PO supplier
     if (supplier_id && String(supplier_id) !== String(importOrder.supplier_id)) {
-      await session.abortTransaction();
-      session.endSession();
+      await tx.abort();
       return res.status(400).json({ success: false, message: 'Nhà cung cấp của Phiếu nhận hàng phải trùng khớp với nhà cung cấp của Đơn mua hàng (Supplier mismatch).' });
     }
 
     const supplierId = supplier_id || importOrder.supplier_id;
     const supplier = await Supplier.findById(supplierId).session(session);
     if (!supplier) {
-      await session.abortTransaction();
-      session.endSession();
+      await tx.abort();
       return res.status(404).json({ success: false, message: 'Supplier not found' });
     }
 
-    const normalizedItems = normalizeReceiptItems(items || []);
-    if (normalizedItems.length === 0) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(400).json({ success: false, message: 'No valid receipt items' });
+    // ERP Integrity: Aggregate duplicate product_id lines and prevent receiving more than ordered
+    const requestedByProduct = new Map();
+    for (const receiptLine of normalizedItems) {
+      const pid = String(receiptLine.product_id);
+      const prev = requestedByProduct.get(pid) || { qty: 0, name: receiptLine.product_name || pid };
+      prev.qty += Number(receiptLine.quantity_received || 0);
+      requestedByProduct.set(pid, prev);
     }
 
-    // ERP Integrity: Prevent receiving more than ordered, and ensure product matches PO lines
-    for (const receiptLine of normalizedItems) {
+    for (const [pid, reqInfo] of requestedByProduct.entries()) {
       const orderLine = importOrder.items.find(
-        (i) => String(i.product_id) === String(receiptLine.product_id)
+        (i) => String(i.product_id) === pid
       );
       if (!orderLine) {
-        await session.abortTransaction();
-        session.endSession();
+        await tx.abort();
         return res.status(400).json({
           success: false,
-          message: `Sản phẩm ${receiptLine.product_name || receiptLine.product_id} không nằm trong Đơn mua hàng ${importOrder.order_code}`
+          message: `Sản phẩm ${reqInfo.name} không nằm trong Đơn mua hàng ${importOrder.order_code}`
         });
       }
       const quantityOrdered = Number(orderLine.quantity_ordered || 0);
       const quantityAlreadyReceived = Number(orderLine.quantity_received || 0);
       const remainingAllowed = quantityOrdered - quantityAlreadyReceived;
-      const quantityReceived = Number(receiptLine.quantity_received || 0);
+      const quantityReceived = reqInfo.qty;
 
       if (quantityReceived > remainingAllowed) {
-        await session.abortTransaction();
-        session.endSession();
+        await tx.abort();
         return res.status(400).json({
           success: false,
-          message: `Không thể nhận thêm ${quantityReceived} đơn vị của ${receiptLine.product_name || orderLine.product_name}. Số lượng còn lại được phép nhận là ${remainingAllowed} (Đã nhận: ${quantityAlreadyReceived}/${quantityOrdered}).`
+          message: `Không thể nhận thêm ${quantityReceived} đơn vị của ${reqInfo.name || orderLine.product_name}. Số lượng còn lại được phép nhận là ${remainingAllowed} (Đã nhận: ${quantityAlreadyReceived}/${quantityOrdered}).`
         });
       }
     }
+
+    const receiptStatus = req.body.status === 'draft' ? 'draft' : 'confirmed';
 
     const [receipt] = await ImportReceipt.create([
       {
         receipt_code: makeReceiptCode(),
         import_order_id,
         supplier_id: supplierId,
-        branch_id,
+        branch_id: parsedBranchId,
         received_date: req.body.received_date || new Date(),
-        status: req.body.status || 'confirmed',
+        status: receiptStatus,
         items: normalizedItems,
         total_amount: sumTotal(normalizedItems),
         note: note || '',
         created_by: req.userId,
         updated_by: req.userId,
       },
-    ], { session });
+    ], session ? { session } : {});
 
     for (const line of normalizedItems) {
       const bp = await ensureBranchProduct({
-        branchId: branch_id,
+        branchId: parsedBranchId,
         productId: line.product_id,
         branchProductId: line.branch_product_id,
         session,
@@ -336,23 +383,28 @@ export const create = async (req, res) => {
       line.import_order_id = import_order_id;
       line.supplier_id = supplierId;
 
-      await applyLineDelta({
-        branchId: branch_id,
-        line,
-        deltaQty: Number(line.quantity_received || 0),
-        userId: req.userId,
-        refType: 'import_receipt',
-        refId: receipt._id,
-        session,
-        reason: 'Goods receiving confirmed',
-      });
+      if (receiptStatus !== 'draft') {
+        await applyLineDelta({
+          branchId: parsedBranchId,
+          line,
+          deltaQty: Number(line.quantity_received || 0),
+          userId: req.userId,
+          refType: 'import_receipt',
+          refId: receipt._id,
+          purchaseOrderId: import_order_id,
+          supplierId,
+          session,
+          reason: 'Goods receiving confirmed',
+        });
+      }
     }
 
     receipt.items = normalizedItems;
     receipt.total_amount = sumTotal(normalizedItems);
-    await receipt.save({ session });
+    await receipt.save(session ? { session } : {});
 
-    await appendReceivedQuantities(import_order_id, normalizedItems, req.userId, session);
+    // Recompute ImportOrder.items[i].quantity_received from sum of all non-cancelled ImportReceipts
+    await recomputeReceivedQuantities(import_order_id, req.userId, session);
 
     await logActivity({
       userId: req.userId,
@@ -364,57 +416,72 @@ export const create = async (req, res) => {
       ip: req.ip,
     });
 
-    await session.commitTransaction();
-    session.endSession();
+    await tx.commit();
 
     return res.status(201).json({ success: true, data: receipt, message: 'Import receipt created' });
   } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
+    await tx.abort();
     return res.status(500).json({ success: false, message: err.message });
   }
 };
 
 export const update = async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  if (!mongoose.Types.ObjectId.isValid(String(req.params.id))) {
+    return res.status(400).json({ success: false, message: 'ID phiếu nhập không hợp lệ' });
+  }
+
+  const tx = await startOptionalTransaction();
+  const session = tx.session;
+
   try {
     const receipt = await ImportReceipt.findById(req.params.id).session(session);
     if (!receipt) {
-      await session.abortTransaction();
-      session.endSession();
+      await tx.abort();
       return res.status(404).json({ success: false, message: 'Import receipt not found' });
     }
 
+    // Block editing already-cancelled receipts
+    if (receipt.status === 'cancelled') {
+      await tx.abort();
+      return res.status(400).json({
+        success: false,
+        message: 'Không thể chỉnh sửa phiếu nhận hàng đã bị hủy (Cancelled receipt).',
+      });
+    }
+
     const oldData = receipt.toObject();
+    const parsedReceiptBranchId = parseBranchId(receipt.branch_id);
 
     const nextItems = Array.isArray(req.body.items) ? normalizeReceiptItems(req.body.items) : receipt.items.map((i) => i.toObject());
     const oldItems = receipt.items.map((i) => i.toObject());
     const targetStatus = req.body.status !== undefined ? req.body.status : receipt.status;
 
-    if (targetStatus === 'cancelled' && receipt.status !== 'cancelled') {
-      for (const line of oldItems) {
-        await applyLineDelta({
-          branchId: receipt.branch_id,
-          line,
-          deltaQty: -Number(line.quantity_received || 0),
-          userId: req.userId,
-          refType: 'import_receipt',
-          refId: receipt._id,
-          session,
-          reason: 'Import receipt cancelled',
-        });
+    if (targetStatus === 'cancelled') {
+      if (receipt.status !== 'draft') {
+        for (const line of oldItems) {
+          await applyLineDelta({
+            branchId: parsedReceiptBranchId,
+            line,
+            deltaQty: -Number(line.quantity_received || 0),
+            userId: req.userId,
+            refType: 'import_receipt',
+            refId: receipt._id,
+            purchaseOrderId: receipt.import_order_id,
+            supplierId: receipt.supplier_id,
+            session,
+            reason: 'Import receipt cancelled',
+          });
+        }
       }
 
       receipt.status = 'cancelled';
-      receipt.items = oldItems.map((line) => ({ ...line, quantity_received: 0, subtotal: 0 }));
       receipt.total_amount = 0;
       receipt.updated_by = req.userId;
       if (req.body.note !== undefined) receipt.note = req.body.note || '';
       if (req.body.received_date !== undefined) receipt.received_date = req.body.received_date || receipt.received_date;
 
-      await receipt.save({ session });
-      await appendReceivedQuantities(receipt.import_order_id, receipt.items, req.userId, session);
+      await receipt.save(session ? { session } : {});
+      await recomputeReceivedQuantities(receipt.import_order_id, req.userId, session);
 
       await logActivity({
         userId: req.userId,
@@ -426,8 +493,7 @@ export const update = async (req, res) => {
         ip: req.ip,
       });
 
-      await session.commitTransaction();
-      session.endSession();
+      await tx.commit();
       return res.json({ success: true, data: receipt, message: 'Import receipt updated' });
     }
 
@@ -444,6 +510,8 @@ export const update = async (req, res) => {
     }
 
     const allKeys = new Set([...oldMap.keys(), ...nextMap.keys()]);
+    const wasDraft = receipt.status === 'draft';
+    const willBeDraft = targetStatus === 'draft';
 
     for (const key of allKeys) {
       const oldLine = oldMap.get(key);
@@ -451,7 +519,7 @@ export const update = async (req, res) => {
 
       if (nextLine && !nextLine.branch_product_id) {
         const bp = await ensureBranchProduct({
-          branchId: receipt.branch_id,
+          branchId: parsedReceiptBranchId,
           productId: nextLine.product_id,
           branchProductId: nextLine.branch_product_id,
           session,
@@ -459,19 +527,21 @@ export const update = async (req, res) => {
         nextLine.branch_product_id = bp._id;
       }
 
-      const oldQty = Number(oldLine?.quantity_received || 0);
-      const nextQty = Number(nextLine?.quantity_received || 0);
+      const oldQty = wasDraft ? 0 : Number(oldLine?.quantity_received || 0);
+      const nextQty = willBeDraft ? 0 : Number(nextLine?.quantity_received || 0);
       const delta = nextQty - oldQty;
 
       if (delta !== 0) {
         const applyLine = nextLine || oldLine;
         await applyLineDelta({
-          branchId: receipt.branch_id,
+          branchId: parsedReceiptBranchId,
           line: applyLine,
           deltaQty: delta,
           userId: req.userId,
           refType: 'import_receipt',
           refId: receipt._id,
+          purchaseOrderId: receipt.import_order_id,
+          supplierId: receipt.supplier_id,
           session,
           reason: 'Import receipt adjusted',
         });
@@ -485,9 +555,10 @@ export const update = async (req, res) => {
     receipt.total_amount = sumTotal(nextItems);
     receipt.updated_by = req.userId;
 
-    await receipt.save({ session });
+    await receipt.save(session ? { session } : {});
 
-    await appendReceivedQuantities(receipt.import_order_id, receipt.items, req.userId, session);
+    // Recompute ImportOrder.items[i].quantity_received from sum of all non-cancelled ImportReceipts
+    await recomputeReceivedQuantities(receipt.import_order_id, req.userId, session);
 
     await logActivity({
       userId: req.userId,
@@ -499,13 +570,11 @@ export const update = async (req, res) => {
       ip: req.ip,
     });
 
-    await session.commitTransaction();
-    session.endSession();
+    await tx.commit();
 
     return res.json({ success: true, data: receipt, message: 'Import receipt updated' });
   } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
+    await tx.abort();
     return res.status(500).json({ success: false, message: err.message });
   }
 };

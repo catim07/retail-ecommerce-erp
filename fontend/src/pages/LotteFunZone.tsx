@@ -139,21 +139,22 @@ const LotteFunZone: React.FC = () => {
       dispatch(authVerify());
 
       const spinCamp = await dataService.getGamificationCampaign('spin');
-      setSpinCampaign(spinCamp);
+      const validSpin = (spinCamp && Array.isArray(spinCamp.rewards) && spinCamp.rewards.length > 0) ? spinCamp : null;
+      setSpinCampaign(validSpin);
       
       const checkinCamp = await dataService.getGamificationCampaign('checkin');
       setCheckinCampaign(checkinCamp);
 
-      if (spinCamp) {
+      if (validSpin) {
         // Calculate remaining spins for user
-        const logs = await dataService.getMyLogs({ campaign_id: spinCamp._id, limit: 100 });
+        const logs = await dataService.getMyLogs({ campaign_id: validSpin._id, limit: 100 });
         const todayStr = new Date(Date.now() + (7 * 60 + new Date().getTimezoneOffset()) * 60000).toISOString().split('T')[0];
         const spinsToday = (logs?.data && Array.isArray(logs.data))
           ? logs.data.filter((l: any) => l.type === 'spin' && l.date_str === todayStr && l.status === 'delivered').length
           : 0;
         
-        const extraSpins = spinCamp.extra_spins || 0;
-        setSpinsRemainingToday(Math.max(0, spinCamp.max_spins_per_user_day - spinsToday) + extraSpins);
+        const extraSpins = validSpin.extra_spins || 0;
+        setSpinsRemainingToday(Math.max(0, (validSpin.max_spins_per_user_day || 1) - spinsToday) + extraSpins);
       }
 
       const checkState = await dataService.getCheckinState();
@@ -184,7 +185,7 @@ const LotteFunZone: React.FC = () => {
       currentLang === 'vi' ? 'Voucher 50K FreeShip' : currentLang === 'ja' ? '50K 送料無料バウチャー' : '50K Free Shipping Voucher',
       currentLang === 'vi' ? '1,000 Lotte Points' : currentLang === 'ja' ? '1,000 ロッテポイント' : '1,000 Lotte Points',
       currentLang === 'vi' ? 'Mã Giảm Giá 10%' : currentLang === 'ja' ? '10% 割引コード' : '10% Discount Code',
-      currentLang === 'vi' ? 'Quà Tặng Retail ERP' : currentLang === 'ja' ? 'ロッテマートギフト' : 'Retail ERP Gift Item',
+      currentLang === 'vi' ? 'Quà Tặng Lotte Mart' : currentLang === 'ja' ? 'ロッテマートギフト' : 'Lotte Mart Gift Item',
       currentLang === 'vi' ? '500 Lotte Points' : currentLang === 'ja' ? '500 ロッテポイント' : '500 Lotte Points',
     ];
 
@@ -211,7 +212,8 @@ const LotteFunZone: React.FC = () => {
       }
 
       const rewardIndex = res.data.rewardIndex;
-      const totalSegments = spinCampaign.rewards.length;
+      const rewardsList = Array.isArray(spinCampaign?.rewards) ? spinCampaign.rewards : [];
+      const totalSegments = rewardsList.length || 1;
       const degreesPerSegment = 360 / totalSegments;
 
       // Spin physics calculation
@@ -309,10 +311,10 @@ const LotteFunZone: React.FC = () => {
           </h1>
           <p className="text-slate-400 text-sm md:text-md mt-2 max-w-lg mx-auto">
             {currentLang === 'vi' 
-              ? 'Tích lũy điểm thưởng, săn voucher khủng & nhận quà tặng độc quyền mỗi ngày cùng Retail ERP!' 
+              ? 'Tích lũy điểm thưởng, săn voucher khủng & nhận quà tặng độc quyền mỗi ngày cùng Lotte Mart!' 
               : currentLang === 'ja'
               ? '毎日ロッテマートと一緒に、ロッテポイントを貯めたり、お得なバウチャーや限定ギフトをゲットしよう！'
-              : 'Earn loyalty points, claim mega vouchers & win exclusive gifts daily with Retail ERP!'}
+              : 'Earn loyalty points, claim mega vouchers & win exclusive gifts daily with Lotte Mart!'}
           </p>
         </div>
 
@@ -443,10 +445,10 @@ const LotteFunZone: React.FC = () => {
                       )}
                     </div>
                     <div className="text-[10px] text-slate-500 mt-6">
-                      Nếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ Bộ phận hỗ trợ khách hàng Retail ERP.
+                      Nếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ Bộ phận hỗ trợ khách hàng Lotte Mart.
                     </div>
                   </div>
-                ) : !spinCampaign ? (
+                ) : !spinCampaign || !Array.isArray(spinCampaign?.rewards) || spinCampaign.rewards.length === 0 ? (
                   <div className="text-center py-12">
                     <span className="material-symbols-outlined text-5xl text-slate-600 animate-pulse">casino</span>
                     <h3 className="text-xl font-bold mt-4 text-slate-400">
@@ -460,7 +462,7 @@ const LotteFunZone: React.FC = () => {
                     <div className="text-center mb-6">
                       <h2 className="text-2xl font-black text-white">{spinCampaign.name}</h2>
                       <p className="text-slate-400 text-xs mt-1">
-                        {t('gamification.endsOn', 'Hạn kết thúc:')} {new Date(spinCampaign.end_date).toLocaleDateString()}
+                        {t('gamification.endsOn', 'Hạn kết thúc:')} {spinCampaign.end_date ? new Date(spinCampaign.end_date).toLocaleDateString() : ''}
                       </p>
                     </div>
 
@@ -484,8 +486,8 @@ const LotteFunZone: React.FC = () => {
                         className="w-full h-full rounded-full overflow-hidden relative shadow-inner bg-slate-950 flex items-center justify-center"
                       >
                         <svg viewBox="0 0 100 100" className="w-full h-full transform -rotate-90">
-                          {spinCampaign.rewards.map((reward: any, index: number) => {
-                            const total = spinCampaign.rewards.length;
+                          {(spinCampaign?.rewards || []).map((reward: any, index: number) => {
+                            const total = (spinCampaign?.rewards || []).length || 1;
                             const angle = 360 / total;
                             const startAngle = index * angle;
                             const endAngle = (index + 1) * angle;
@@ -621,7 +623,7 @@ const LotteFunZone: React.FC = () => {
                       )}
                     </div>
                     <div className="text-[10px] text-slate-500 mt-6">
-                      Nếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ Bộ phận hỗ trợ khách hàng Retail ERP.
+                      Nếu bạn cho rằng đây là sự nhầm lẫn, vui lòng liên hệ Bộ phận hỗ trợ khách hàng Lotte Mart.
                     </div>
                   </div>
                 ) : !checkinCampaign ? (
@@ -761,7 +763,7 @@ const LotteFunZone: React.FC = () => {
                 {t('gamification.terms', 'Thể lệ chương trình')}
               </h3>
               <ul className="space-y-2.5 text-xs text-slate-400 list-disc pl-4 leading-relaxed">
-                <li>{t('gamification.termsDetail1', 'Chương trình dành riêng cho thành viên có ví điểm Retail ERP.')}</li>
+                <li>{t('gamification.termsDetail1', 'Chương trình dành riêng cho thành viên có ví điểm Lotte Mart.')}</li>
                 <li>{t('gamification.termsDetail2', 'Mỗi tài khoản được nhận 1 lượt quay miễn phí mỗi ngày.')}</li>
                 <li>{t('gamification.termsDetail3', 'Quà tặng voucher/mã giảm giá có thời hạn sử dụng được ghi rõ trong chi tiết voucher.')}</li>
                 <li>{t('gamification.termsDetail4', 'Hành vi gian lận hoặc spam sẽ bị vô hiệu hóa tài khoản và thu hồi phần quà.')}</li>

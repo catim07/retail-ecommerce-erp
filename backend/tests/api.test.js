@@ -118,10 +118,24 @@ describe('Auth API', () => {
 });
 
 describe('Payment Status API', () => {
-  it('GET /api/payments/:id/status with nonexistent ID should return 404', async () => {
+  it('GET /api/payments/:id/status without auth should return 401', async () => {
     const res = await request('GET', '/api/payments/000000000000000000000000/status');
-    // May be 404 or 500 depending on DB lookup
-    assert.ok([404, 500].includes(res.status));
+    assert.equal(res.status, 401);
+  });
+
+  it('POST /api/payments/:id/sandbox-simulate without auth should return 401', async () => {
+    const res = await request('POST', '/api/payments/000000000000000000000000/sandbox-simulate', { status: 'COMPLETED' });
+    assert.equal(res.status, 401);
+  });
+
+  it('POST /api/payments/webhook should reject legacy hardcoded secret', async () => {
+    const res = await request(
+      'POST',
+      '/api/payments/webhook',
+      { transaction_id: '000000000000000000000000', status: 'COMPLETED' },
+      { Authorization: 'Bearer LotteMartWebhookSecret2026' }
+    );
+    assert.ok([401, 403, 503].includes(res.status), `Expected 401/403/503, got ${res.status}`);
   });
 
   it('POST /api/payments/:id/confirm without auth should return 401', async () => {
@@ -164,6 +178,55 @@ describe('Protected Routes (no token)', () => {
   it('POST /api/uploads/review-images should require auth', async () => {
     const res = await request('POST', '/api/uploads/review-images');
     assert.equal(res.status, 401);
+  });
+
+  it('PUT /api/orders/:id/status should require auth', async () => {
+    const res = await request('PUT', '/api/orders/000000000000000000000000/status', { status: 'DELIVERED' });
+    assert.equal(res.status, 401);
+  });
+
+  it('POST /api/orders/:id/refund should require auth', async () => {
+    const res = await request('POST', '/api/orders/000000000000000000000000/refund', { reason: 'test' });
+    assert.equal(res.status, 401);
+  });
+
+  it('POST /api/recipes/save should require auth', async () => {
+    const res = await request('POST', '/api/recipes/save', { title: 'TEST_recipe' });
+    assert.equal(res.status, 401);
+  });
+
+  it('PUT /api/admin/settings should require auth', async () => {
+    const res = await request('PUT', '/api/admin/settings', { maintenance_mode: true });
+    assert.equal(res.status, 401);
+  });
+
+  it('POST /api/admin/backups should require auth', async () => {
+    const res = await request('POST', '/api/admin/backups');
+    assert.equal(res.status, 401);
+  });
+});
+
+describe('Security Hardening Regressions', () => {
+  it('GET /uploads path traversal should be blocked', async () => {
+    const res1 = await request('GET', '/uploads/..%2Fbackend/.env');
+    assert.ok([400, 403, 404].includes(res1.status), `Expected 400/403/404, got ${res1.status}`);
+    const res2 = await request('GET', '/uploads/brand/..%2F..%2Fbackend%2F.env');
+    assert.ok([400, 403, 404].includes(res2.status), `Expected 400/403/404, got ${res2.status}`);
+  });
+
+  it('GET /api/admin/settings unauthenticated should return only public branding keys', async () => {
+    const res = await request('GET', '/api/admin/settings');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
+    const data = res.body.data || {};
+    assert.equal(data.smtp_password, undefined);
+    assert.equal(data.webhook_secret, undefined);
+  });
+
+  it('GET /api/products should safely handle regex metacharacters', async () => {
+    const res = await request('GET', '/api/products?search=' + encodeURIComponent('(a+)+$[*'));
+    assert.equal(res.status, 200);
+    assert.equal(res.body.success, true);
   });
 });
 

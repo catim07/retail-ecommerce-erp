@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from '../Toast/toastEvent';
 import { addToCartAsync } from '../../slices/cartSlice';
 import PromotionImageDisplay from '../PromotionImageFallback/PromotionImageFallback';
+import { resolveImageUrl, fallbackProductImage } from '../../utils/imageUrl';
 
 interface PromotionCardProps {
   promotion: Promotion;
@@ -131,8 +132,9 @@ export const PromotionCard: React.FC<PromotionCardProps> = ({ promotion, branchI
             <img
               key={p.id}
               alt={p.name}
-              className="w-12 h-12 rounded-lg border border-gray-100 dark:border-slate-700 object-cover"
-              src={p.images?.[0] || 'https://via.placeholder.com/150'}
+              className="w-12 h-12 rounded-lg border border-gray-100 dark:border-slate-700 object-contain p-0.5 bg-white"
+              src={resolveImageUrl(p.images?.[0]) || fallbackProductImage}
+              onError={(e) => { (e.currentTarget as HTMLImageElement).src = fallbackProductImage; }}
             />
           ))}
           {products.length > 3 && (

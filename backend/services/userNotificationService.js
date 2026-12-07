@@ -45,6 +45,23 @@ const ORDER_STATUS_LABELS = {
   DELIVERED: 'Đã giao hàng',
   CANCELLED: 'Đã hủy',
   RETURNED: 'Đã hoàn trả',
+  ASSIGNED: 'Shipper đã nhận đơn giao',
+  PICKED_UP: 'Shipper đã lấy hàng thành công',
+  OUT_FOR_DELIVERY: 'Đang đi giao hàng',
+  FAILED_DELIVERY: 'Giao hàng thất bại',
+  COMPLETED: 'Giao hàng thành công',
+  pending: 'Đang chờ xác nhận',
+  confirmed: 'Đã xác nhận',
+  processing: 'Đang chuẩn bị hàng',
+  shipping: 'Đang giao hàng',
+  delivered: 'Đã giao hàng',
+  cancelled: 'Đã hủy',
+  returned: 'Đã hoàn trả',
+  assigned: 'Shipper đã nhận đơn giao',
+  picked_up: 'Shipper đã lấy hàng thành công',
+  out_for_delivery: 'Đang đi giao hàng',
+  failed_delivery: 'Giao hàng thất bại',
+  completed: 'Giao hàng thành công',
 };
 
 export const notifyOrderStatusChanged = async ({

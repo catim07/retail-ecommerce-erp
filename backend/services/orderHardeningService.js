@@ -12,96 +12,110 @@ const toObjectIdIfValid = (id) => {
   return id;
 };
 
+const decrementCouponCountersSafely = async (couponId, restoredCouponIds, session) => {
+  if (!couponId) return;
+  const key = String(couponId);
+  if (restoredCouponIds.has(key)) return;
+  restoredCouponIds.add(key);
+
+  await Coupon.updateOne(
+    { _id: couponId, used_count: { $gt: 0 } },
+    { $inc: { used_count: -1 } },
+    { session }
+  );
+  await Coupon.updateOne(
+    { _id: couponId, claimed_count: { $gt: 0 } },
+    { $inc: { claimed_count: -1 } },
+    { session }
+  );
+};
+
+const decrementPromotionCountersSafely = async (promoId, restoredPromotionIds, session) => {
+  if (!promoId) return;
+  const key = String(promoId);
+  if (restoredPromotionIds.has(key)) return;
+  restoredPromotionIds.add(key);
+
+  await Promotion.updateOne(
+    { _id: promoId, usage_count: { $gt: 0 } },
+    { $inc: { usage_count: -1 } },
+    { session }
+  );
+  await Promotion.updateOne(
+    { _id: promoId, claimed_count: { $gt: 0 } },
+    { $inc: { claimed_count: -1 } },
+    { session }
+  );
+};
+
 /**
- * Restore a single voucher's usage counter.
+ * Restore a single voucher's usage counter (deduplicated & non-negative).
  * A voucher info object can be a coupon (has .code) or a promotion (has .id).
  */
-async function restoreSingleVoucherCounter(voucherInfo, session) {
+async function restoreSingleVoucherCounter(voucherInfo, restoredCouponIds, restoredPromotionIds, session) {
   if (!voucherInfo) return;
 
   if (voucherInfo.code) {
-    // It's a coupon — decrement used_count / claimed_count
-    const normalizedCode = String(voucherInfo.code).toUpperCase();
+    const normalizedCode = String(voucherInfo.code).trim().toUpperCase();
     const coupon = await Coupon.findOne({ code: normalizedCode }).session(session);
     if (coupon) {
-      await Coupon.updateOne(
-        { _id: coupon._id },
-        { $inc: { used_count: -1, claimed_count: -1 } },
-        { session }
-      );
+      await decrementCouponCountersSafely(coupon._id, restoredCouponIds, session);
     }
-  } else if (voucherInfo.id || voucherInfo.promotion_id || voucherInfo.coupon_id) {
-    // Could be a promotion or a coupon referenced by id
-    const refId = toObjectIdIfValid(voucherInfo.id || voucherInfo.promotion_id || voucherInfo.coupon_id);
-    if (!refId) return;
+    return;
+  }
 
-    // Try promotion first
-    const promo = await Promotion.findById(refId).session(session);
-    if (promo) {
-      await Promotion.updateOne(
-        { _id: promo._id },
-        { $inc: { usage_count: -1, claimed_count: -1 } },
-        { session }
-      );
-    } else {
-      // Might be a coupon referenced by id
-      const coupon = await Coupon.findById(refId).session(session);
-      if (coupon) {
-        await Coupon.updateOne(
-          { _id: coupon._id },
-          { $inc: { used_count: -1, claimed_count: -1 } },
-          { session }
-        );
-      }
+  const rawRefId = voucherInfo.id || voucherInfo.promotion_id || voucherInfo.coupon_id;
+  const refId = toObjectIdIfValid(rawRefId);
+  if (!refId) return;
+
+  const promo = await Promotion.findById(refId).session(session);
+  if (promo) {
+    await decrementPromotionCountersSafely(promo._id, restoredPromotionIds, session);
+  } else {
+    const coupon = await Coupon.findById(refId).session(session);
+    if (coupon) {
+      await decrementCouponCountersSafely(coupon._id, restoredCouponIds, session);
     }
   }
 }
 
 /**
  * Restore coupon, promotion usage, claims, and usage records.
+ * Deduplicates restored coupon/promotion IDs and guarantees counters never drop below 0.
  * Covers: coupon_code, applied_coupon, applied_promotions,
  *         product_voucher_applied, shipping_voucher_applied.
  */
 export async function restorePromotionsAndCoupons(order, session) {
+  const restoredCouponIds = new Set();
+  const restoredPromotionIds = new Set();
+
   // 1. Revert primary coupon used_count and claimed_count
   if (order.coupon_code) {
-    const coupon = await Coupon.findOne({ code: order.coupon_code.toUpperCase() }).session(session);
+    const coupon = await Coupon.findOne({ code: String(order.coupon_code).trim().toUpperCase() }).session(session);
     if (coupon) {
-      await Coupon.updateOne(
-        { _id: coupon._id },
-        { $inc: { used_count: -1, claimed_count: -1 } },
-        { session }
-      );
+      await decrementCouponCountersSafely(coupon._id, restoredCouponIds, session);
     }
   } else if (order.applied_coupon && order.applied_coupon.coupon_id) {
-    await Coupon.updateOne(
-      { _id: order.applied_coupon.coupon_id },
-      { $inc: { used_count: -1, claimed_count: -1 } },
-      { session }
-    );
+    await decrementCouponCountersSafely(toObjectIdIfValid(order.applied_coupon.coupon_id), restoredCouponIds, session);
   }
 
   // 2. Revert applied promotions usage_count / claimed_count
   if (Array.isArray(order.applied_promotions)) {
     for (const promo of order.applied_promotions) {
-      if (promo.promotion_id) {
-        await Promotion.updateOne(
-          { _id: promo.promotion_id },
-          { $inc: { usage_count: -1, claimed_count: -1 } },
-          { session }
-        );
+      if (promo?.promotion_id) {
+        await decrementPromotionCountersSafely(toObjectIdIfValid(promo.promotion_id), restoredPromotionIds, session);
       }
     }
   }
 
-  // 3. Restore product_voucher_applied counter (if it differs from primary coupon)
+  // 3. Restore product_voucher_applied counter (deduplicated against primary coupon/promotions)
   if (order.product_voucher_applied) {
-    await restoreSingleVoucherCounter(order.product_voucher_applied, session);
+    await restoreSingleVoucherCounter(order.product_voucher_applied, restoredCouponIds, restoredPromotionIds, session);
   }
 
-  // 4. Restore shipping_voucher_applied counter (if it differs from primary coupon)
+  // 4. Restore shipping_voucher_applied counter (deduplicated against primary coupon/promotions)
   if (order.shipping_voucher_applied) {
-    await restoreSingleVoucherCounter(order.shipping_voucher_applied, session);
+    await restoreSingleVoucherCounter(order.shipping_voucher_applied, restoredCouponIds, restoredPromotionIds, session);
   }
 
   // 5. Delete CouponUsage records for this order
@@ -124,17 +138,23 @@ export async function restorePromotionsAndCoupons(order, session) {
 }
 
 /**
- * Restore hot deal remaining quantity and decrement sold count.
+ * Restore hot deal remaining quantity and decrement sold count without going negative.
  */
 export async function restoreHotDealsForOrderItems(items, session) {
-  for (const item of items) {
+  for (const item of items || []) {
     if (item.hot_deal_id) {
-      const q = Number(item.quantity) || 1;
-      await HotDeal.updateOne(
-        { _id: item.hot_deal_id },
-        { $inc: { remaining_quantity: q, sold_count: -q } },
-        { session }
-      );
+      const q = Number(item.quantity) || 0;
+      if (q <= 0) continue;
+      const dealId = toObjectIdIfValid(item.hot_deal_id);
+      const deal = await HotDeal.findById(dealId).session(session);
+      if (deal) {
+        const decSold = Math.min(Number(deal.sold_count || 0), q);
+        await HotDeal.updateOne(
+          { _id: deal._id },
+          { $inc: { remaining_quantity: q, sold_count: -decSold } },
+          { session }
+        );
+      }
     }
   }
 }
