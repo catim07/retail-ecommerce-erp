@@ -1100,6 +1100,9 @@ const ProductDetail: React.FC = () => {
                       −
                     </button>
                     <input
+                      id="product-detail-qty"
+                      name="quantity"
+                      aria-label="Số lượng sản phẩm"
                       className="w-12 text-center bg-transparent border-none focus:ring-0 font-bold text-lg"
                       value={quantity}
                       readOnly
@@ -1394,10 +1397,12 @@ const ProductDetail: React.FC = () => {
           </h3>
 
           <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-100 dark:border-slate-800 mb-6 shadow-sm">
-            <p className="text-sm font-bold text-slate-700 dark:text-slate-300 mb-3">
+            <label htmlFor="product-question-input" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-3">
               {t('qa.askPrompt', 'Bạn có câu hỏi về sản phẩm này?')}
-            </p>
+            </label>
             <textarea
+              id="product-question-input"
+              name="question"
               value={questionDraft}
               onChange={(e) => setQuestionDraft(e.target.value)}
               placeholder={t('qa.placeholder', 'Nhập câu hỏi của bạn (ví dụ: Sản phẩm này phù hợp cho trẻ em từ mấy tuổi?)')}

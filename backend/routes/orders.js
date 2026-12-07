@@ -36,7 +36,7 @@ router.get('/:id', auth, c.detail);
 router.put('/:id/cancel', auth, c.cancel);
 router.get('/:id/tracking', auth, c.tracking);
 router.put('/:id/status', auth, allowOrderStatusUpdater, c.updateStatus);
-router.put('/:id/tracking-number', auth, allowOrderAdminOnly, c.assignTracking);
+router.put('/:id/tracking-number', auth, allowOrderAdminOnly, requirePermission('orders.write'), c.assignTracking);
 router.post('/:id/refund', auth, allowOrderAdminOnly, requirePermission('orders.write'), c.refund);
 router.post('/:id/reorder', auth, c.reorder);
 router.get('/:id/invoice', auth, c.getInvoice);

@@ -4,6 +4,7 @@ import { escapeRegex } from '../utils/regex.js';
 import { resolveUserRoleKey, DEFAULT_ROLES } from '../services/rbacService.js';
 import { isUserAccountActive, admin, requireRoles } from '../middlewares/auth.js';
 import inventoryService, { sortBatchesFEFO } from '../services/inventoryService.js';
+import { isValidRoomCode, toSocketRoom } from '../utils/familyRoomValidation.js';
 
 function createMockRes() {
   const res = { statusCode: 200, payload: null };
@@ -142,5 +143,16 @@ describe('InventoryService negative/invalid quantity hardening', () => {
       sorted.map((b) => b.batch_code),
       ['EXP_SOON', 'EXP_LATER', 'NO_EXP_OLD', 'NO_EXP_NEW']
     );
+  });
+});
+
+describe('Family Cart Socket room namespace isolation', () => {
+  it('blocks private user_ room prefixes and invalid characters', () => {
+    assert.equal(isValidRoomCode('user_507f1f77bcf86cd799439011'), false);
+    assert.equal(isValidRoomCode('USER_admin'), false);
+    assert.equal(isValidRoomCode('../etc/passwd'), false);
+    assert.equal(isValidRoomCode('a'), false);
+    assert.equal(isValidRoomCode('FAMILY-2026_01'), true);
+    assert.equal(toSocketRoom('FAMILY-2026_01'), 'family_cart:FAMILY-2026_01');
   });
 });

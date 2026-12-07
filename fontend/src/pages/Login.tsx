@@ -577,11 +577,14 @@ const Login: React.FC = () => {
           ) : (
             <form className="w-full space-y-4" onSubmit={handleVerifyOTP}>
               <div>
-                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">{t('auth.phoneNumber')}</label>
+                <label htmlFor="login-phone-otp" className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">{t('auth.phoneNumber')}</label>
                 <input
+                  id="login-phone-otp"
+                  name="phone"
+                  autoComplete="tel"
                   className="w-full px-4 py-4 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-slate-900 dark:text-white"
                   placeholder={t('auth.phoneNumber')}
-                  type="text"
+                  type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                 />
@@ -597,8 +600,11 @@ const Login: React.FC = () => {
               </button>
 
               <div>
-                <label className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">{t('auth.otpCode')}</label>
+                <label htmlFor="login-otp-code" className="block text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">{t('auth.otpCode')}</label>
                 <input
+                  id="login-otp-code"
+                  name="otp"
+                  autoComplete="one-time-code"
                   className="w-full px-4 py-4 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-slate-900 dark:text-white"
                   placeholder={t('auth.otpCode')}
                   type="text"

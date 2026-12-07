@@ -412,8 +412,11 @@ const Register: React.FC = () => {
               <div className="p-3 bg-emerald-100 text-emerald-700 rounded-lg text-sm font-medium">{authState.successMessage}</div>
             )}
             <div>
-              <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">{t('auth.fullName')}</label>
+              <label htmlFor="reg-fullname" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">{t('auth.fullName')}</label>
               <input
+                id="reg-fullname"
+                name="fullName"
+                autoComplete="name"
                 className={`w-full h-12 px-4 rounded-xl border ${errors.username ? 'border-red-500' : 'border-slate-200 dark:border-slate-700'} bg-white dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all`}
                 placeholder={t('auth.fullName')}
                 type="text"
@@ -424,11 +427,14 @@ const Register: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Email</label>
+              <label htmlFor="reg-email" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">Email</label>
               <input
+                id="reg-email"
+                name="email"
+                autoComplete="email"
                 className={`w-full h-12 px-4 rounded-xl border ${errors.email ? 'border-red-500' : 'border-slate-200 dark:border-slate-700'} bg-white dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all`}
                 placeholder="example@gmail.com"
-                type="text"
+                type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
               />
@@ -436,13 +442,16 @@ const Register: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
+              <label htmlFor="reg-phone" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">
                 Số điện thoại <span className="text-slate-400 font-normal">(tùy chọn)</span>
               </label>
               <input
+                id="reg-phone"
+                name="phone"
+                autoComplete="tel"
                 className={`w-full h-12 px-4 rounded-xl border ${errors.phone ? 'border-red-500' : 'border-slate-200 dark:border-slate-700'} bg-white dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all`}
                 placeholder={t('auth.phoneNumber')}
-                type="text"
+                type="tel"
                 value={phone}
                 onChange={e => setPhone(e.target.value)}
               />
@@ -451,9 +460,12 @@ const Register: React.FC = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">{t('auth.password')}</label>
+                <label htmlFor="reg-password" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">{t('auth.password')}</label>
                 <div className="relative flex items-center group">
                   <input
+                    id="reg-password"
+                    name="password"
+                    autoComplete="new-password"
                     className={`w-full h-12 pl-4 pr-12 rounded-xl border ${errors.password ? 'border-red-500' : 'border-slate-200 dark:border-slate-700'} bg-white dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all`}
                     placeholder="••••••••"
                     type={showPassword ? 'text' : 'password'}
@@ -475,9 +487,12 @@ const Register: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">{t('auth.confirmPassword')}</label>
+                <label htmlFor="reg-confirm-password" className="block text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">{t('auth.confirmPassword')}</label>
                 <div className="relative flex items-center group">
                   <input
+                    id="reg-confirm-password"
+                    name="confirmPassword"
+                    autoComplete="new-password"
                     className={`w-full h-12 pl-4 pr-12 rounded-xl border ${errors.confirmPassword ? 'border-red-500' : 'border-slate-200 dark:border-slate-700'} bg-white dark:bg-slate-800 focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all`}
                     placeholder="••••••••"
                     type={showConfirmPassword ? 'text' : 'password'}

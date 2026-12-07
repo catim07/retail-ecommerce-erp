@@ -509,6 +509,51 @@ export const update = async (req, res) => {
       nextMap.set(key, i);
     }
 
+    // Validate updated receipt quantities against parent Purchase Order limits (prevent over-receiving)
+    if (receipt.import_order_id && targetStatus !== 'cancelled') {
+      const parentPo = await ImportOrder.findById(receipt.import_order_id).session(session);
+      if (parentPo) {
+        const otherReceipts = await ImportReceipt.find({
+          import_order_id: receipt.import_order_id,
+          _id: { $ne: receipt._id },
+          status: { $ne: 'cancelled' },
+        }).session(session);
+
+        const receivedByOthers = new Map();
+        for (const r of otherReceipts) {
+          for (const ri of (r.items || [])) {
+            const pid = String(ri.product_id || '');
+            if (!pid) continue;
+            receivedByOthers.set(pid, (receivedByOthers.get(pid) || 0) + Number(ri.quantity_received || 0));
+          }
+        }
+
+        const nextAggByProduct = new Map();
+        for (const item of nextItems) {
+          const pid = String(item.product_id || '');
+          if (!pid) continue;
+          nextAggByProduct.set(pid, (nextAggByProduct.get(pid) || 0) + Number(item.quantity_received || 0));
+        }
+
+        for (const [pid, nextTotalForReceipt] of nextAggByProduct.entries()) {
+          const poItem = (parentPo.items || []).find((i) => String(i.product_id) === pid);
+          if (!poItem) {
+            await tx.abort();
+            return res.status(400).json({ success: false, message: `Sản phẩm ${pid} không thuộc đơn nhập gốc` });
+          }
+          const orderedQty = Number(poItem.quantity_ordered || 0);
+          const alreadyOther = receivedByOthers.get(pid) || 0;
+          if (alreadyOther + nextTotalForReceipt > orderedQty) {
+            await tx.abort();
+            return res.status(400).json({
+              success: false,
+              message: `Số lượng nhập vượt quá số lượng đặt hàng (${alreadyOther + nextTotalForReceipt} > ${orderedQty})`,
+            });
+          }
+        }
+      }
+    }
+
     const allKeys = new Set([...oldMap.keys(), ...nextMap.keys()]);
     const wasDraft = receipt.status === 'draft';
     const willBeDraft = targetStatus === 'draft';

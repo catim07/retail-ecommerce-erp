@@ -5,6 +5,7 @@ import BranchProduct from '../models/BranchProduct.js';
 import Product from '../models/Product.js';
 import { createUserNotification } from '../services/userNotificationService.js';
 import inventoryService from '../services/inventoryService.js';
+import { acquireLock, releaseLock } from '../services/redisService.js';
 
 const toComparableId = (value) => String(value || '');
 
@@ -412,6 +413,12 @@ export const updateStatus = async (req, res) => {
     closed: []
   };
 
+  const lockKey = `return_request:${req.params.id}`;
+  const lockVal = await acquireLock(lockKey, 15000);
+  if (!lockVal) {
+    return res.status(409).json({ success: false, message: 'Yêu cầu đổi trả đang được xử lý, vui lòng thử lại' });
+  }
+
   const tx = await startOptionalTransaction();
   const session = tx.session;
 
@@ -575,7 +582,11 @@ export const updateStatus = async (req, res) => {
                 { new: true, session }
               );
               order.refunded_amount = Number(order.refunded_amount || 0) + refundAmount;
-              if (order.refunded_amount >= Number(order.total_amount || 0)) {
+              const merchandiseCap = Math.max(0, Number(order.total_amount || 0) - Number(order.shipping_fee || 0));
+              const isFullRefund =
+                order.refunded_amount >= Number(order.total_amount || 0) ||
+                (merchandiseCap > 0 && order.refunded_amount >= merchandiseCap);
+              if (isFullRefund) {
                 order.status = 'REFUNDED';
                 order.payment.status = 'REFUNDED';
                 order.is_wallet_refunded = true;
@@ -641,5 +652,7 @@ export const updateStatus = async (req, res) => {
   } catch (err) {
     await tx.abort();
     return res.status(500).json({ success: false, message: err.message });
+  } finally {
+    await releaseLock(lockKey, lockVal);
   }
 };
