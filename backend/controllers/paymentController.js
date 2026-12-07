@@ -542,20 +542,18 @@ export const confirm = async (req, res) => {
           console.error('[Audit] Failed to log payment confirmation:', auditErr.message);
         }
 
+        let pendingOrderStatusNotification = null;
         if (previousStatus !== order.status) {
-          try {
-            await notifyOrderStatusChanged({
-              userId: order.user_id,
-              orderId: String(order._id),
-              status: order.status,
-              note: 'Thanh toán đã xác nhận thành công',
-            });
-          } catch (notifyErr) {
-            console.warn('[PaymentController] order status notification failed:', notifyErr.message);
-          }
+          pendingOrderStatusNotification = {
+            userId: order.user_id,
+            orderId: String(order._id),
+            status: order.status,
+            note: 'Thanh toán đã xác nhận thành công',
+          };
         }
 
         console.log('[PaymentController] Updated order:', order._id, 'status:', order.status, 'payment_status:', order.payment_status, 'points_earned:', pointsEarned);
+        req._pendingOrderStatusNotification = pendingOrderStatusNotification;
       } else {
         console.warn('[PaymentController] Order not found for id:', orderIdStr, '— skipping loyalty points award');
         pointsEarned = 0;
@@ -630,16 +628,12 @@ export const confirm = async (req, res) => {
             console.error('[Audit] Failed to log loyalty award on purchase:', logErr.message);
           }
 
-          try {
-            await notifyPointsEarned({
-              userId: user._id,
-              points: pointsEarned,
-              orderId: tx.order_id || null,
-              newBalance: user.lotte_points,
-            });
-          } catch (notifyErr) {
-            console.warn('[PaymentController] loyalty notification failed:', notifyErr.message);
-          }
+          req._pendingPointsNotification = {
+            userId: user._id,
+            points: pointsEarned,
+            orderId: tx.order_id || null,
+            newBalance: user.lotte_points,
+          };
 
           console.log('[PaymentController] Awarded', pointsEarned, 'points to user:', user._id,
             'new balance:', user.lotte_points,
@@ -651,6 +645,22 @@ export const confirm = async (req, res) => {
     if (session) {
       await session.commitTransaction();
       session.endSession();
+    }
+
+    // Dispatch post-commit notifications so aborted transactions never emit false alerts
+    if (req._pendingOrderStatusNotification) {
+      try {
+        await notifyOrderStatusChanged(req._pendingOrderStatusNotification);
+      } catch (notifyErr) {
+        console.warn('[PaymentController] order status notification failed:', notifyErr.message);
+      }
+    }
+    if (req._pendingPointsNotification) {
+      try {
+        await notifyPointsEarned(req._pendingPointsNotification);
+      } catch (notifyErr) {
+        console.warn('[PaymentController] loyalty notification failed:', notifyErr.message);
+      }
     }
 
     if (hasValidOrderId) {
