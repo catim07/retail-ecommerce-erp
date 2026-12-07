@@ -910,12 +910,14 @@ const AdminLotteMartOrderManagement: React.FC = () => {
                   REFUNDED: 'Đã hoàn tiền',
                 };
                 const history: any[] = (selectedOrder as any).tracking?.history || [];
-                // Deduplicate: keep the first occurrence of each status
-                const seen = new Set<string>();
-                const unique = history.filter((p: any) => {
-                  if (seen.has(p.status)) return false;
-                  seen.add(p.status);
-                  return true;
+                // Preserve delivery retries & reassignments while collapsing adjacent identical duplicates
+                const unique = history.filter((p: any, idx: number, arr: any[]) => {
+                  if (idx === 0) return true;
+                  const prev = arr[idx - 1];
+                  return !(
+                    String(p.status || '').toUpperCase() === String(prev?.status || '').toUpperCase() &&
+                    String(p.note || '').trim() === String(prev?.note || '').trim()
+                  );
                 });
                 if (unique.length === 0) return null;
                 return (
