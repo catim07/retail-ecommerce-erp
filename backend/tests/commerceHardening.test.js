@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { escapeRegex } from '../utils/regex.js';
 import { resolveUserRoleKey, DEFAULT_ROLES } from '../services/rbacService.js';
 import { isUserAccountActive, admin, requireRoles } from '../middlewares/auth.js';
-import inventoryService from '../services/inventoryService.js';
+import inventoryService, { sortBatchesFEFO } from '../services/inventoryService.js';
 
 function createMockRes() {
   const res = { statusCode: 200, payload: null };
@@ -128,6 +128,19 @@ describe('InventoryService negative/invalid quantity hardening', () => {
     );
     await assert.rejects(
       () => inventoryService.deductStockFIFO('507f1f77bcf86cd799439011', 0)
+    );
+  });
+
+  it('sorts dated batches ahead of null-expiry batches in true FEFO order', () => {
+    const sorted = sortBatchesFEFO([
+      { batch_code: 'NO_EXP_OLD', exp_date: null, received_date: '2026-01-01T00:00:00Z' },
+      { batch_code: 'EXP_LATER', exp_date: '2027-06-01T00:00:00Z', received_date: '2026-03-01T00:00:00Z' },
+      { batch_code: 'EXP_SOON', exp_date: '2026-12-20T00:00:00Z', received_date: '2026-05-01T00:00:00Z' },
+      { batch_code: 'NO_EXP_NEW', exp_date: null, received_date: '2026-04-01T00:00:00Z' },
+    ]);
+    assert.deepEqual(
+      sorted.map((b) => b.batch_code),
+      ['EXP_SOON', 'EXP_LATER', 'NO_EXP_OLD', 'NO_EXP_NEW']
     );
   });
 });
