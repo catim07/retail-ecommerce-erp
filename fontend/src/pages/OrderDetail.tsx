@@ -409,11 +409,14 @@ const OrderDetail: React.FC = () => {
     REFUNDED: 'Đã hoàn tiền',
   };
 
-  const seenStatus = new Set<string>();
-  const trackingHistory = rawHistory.filter((track: any) => {
-    if (seenStatus.has(track.status)) return false;
-    seenStatus.add(track.status);
-    return true;
+  // Preserve chronological delivery retry attempts while suppressing adjacent identical duplicates
+  const trackingHistory = rawHistory.filter((track: any, idx: number, arr: any[]) => {
+    if (idx === 0) return true;
+    const prev = arr[idx - 1];
+    return !(
+      String(track.status || '').toUpperCase() === String(prev?.status || '').toUpperCase() &&
+      String(track.note || '').trim() === String(prev?.note || '').trim()
+    );
   });
 
   return (
