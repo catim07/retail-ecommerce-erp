@@ -177,7 +177,7 @@ const OrderTracking: React.FC = () => {
                  <button onClick={() => setShowCancelModal(true)} className="px-6 py-2.5 bg-white border-2 border-red-400 text-red-500 font-bold rounded-xl hover:bg-red-50 transition-all flex items-center gap-2">
                    <span className="material-symbols-outlined text-lg">cancel</span>{t('orderDetail.cancelOrder')}</button>
               )}
-              {!isCancellable && currentStatus !== 'CANCELLED' && currentStatus !== 'DELIVERED' && currentStatus !== 'RETURNED' && (
+              {!isCancellable && !['CANCELLED', 'DELIVERED', 'RETURNED', 'REFUNDED'].includes(currentStatus) && (
                  <button onClick={() => setShowSupportModal(true)} className="px-6 py-2.5 bg-slate-100 border border-slate-200 text-slate-400 font-bold rounded-xl cursor-help flex items-center gap-2" title="Đơn hàng không thể hủy trực tiếp. Vui lòng liên hệ hỗ trợ.">
                    <span className="material-symbols-outlined text-lg">block</span>{t('orderDetail.cannotCancel')}</button>
               )}
@@ -261,21 +261,22 @@ const OrderTracking: React.FC = () => {
                     <h4 className="font-bold mb-4">Lịch sử chi tiết {tracking.courier && `(Hãng vận chuyển: ${tracking.courier})`}</h4>
                     <div className="space-y-4">
                         {(() => {
-                          const seenStatus = new Set<string>();
-                          const uniqueHistory = tracking.history.filter((step: any) => {
-                            const key = String(step.status || '').toUpperCase();
-                            if (seenStatus.has(key)) return false;
-                            seenStatus.add(key);
-                            return true;
+                          const timelineHistory = tracking.history.filter((step: any, idx: number, arr: any[]) => {
+                            if (idx === 0) return true;
+                            const prev = arr[idx - 1];
+                            return !(
+                              String(step.status || '').toUpperCase() === String(prev?.status || '').toUpperCase() &&
+                              String(step.note || '').trim() === String(prev?.note || '').trim()
+                            );
                           });
-                          return uniqueHistory.map((step: any, idx: number) => {
+                          return timelineHistory.map((step: any, idx: number) => {
                             const stepKey = String(step.status || '').toUpperCase();
                             const stepLabel = TRACKING_STATUS_META[stepKey]?.label || step.status;
                             return (
                               <div key={idx} className="flex gap-4">
                                   <div className="text-xs text-slate-500 w-24 shrink-0 text-right">{new Date(step.timestamp).toLocaleString('vi-VN')}</div>
                                   <div className="relative pb-4">
-                                      {idx < uniqueHistory.length - 1 && <div className="absolute left-[7px] top-4 bottom-[-16px] w-[2px] bg-slate-200"></div>}
+                                      {idx < timelineHistory.length - 1 && <div className="absolute left-[7px] top-4 bottom-[-16px] w-[2px] bg-slate-200"></div>}
                                       <div className={`w-4 h-4 rounded-full border-2 relative z-10 mt-1 ${idx === 0 ? 'border-primary bg-white ring-4 ring-primary/20' : (stepKey === 'CANCELLED' || stepKey === 'FAILED_DELIVERY') ? 'border-red-500 bg-red-500' : (stepKey === 'RETURNED' || stepKey === 'REFUNDED') ? 'border-purple-500 bg-purple-500' : 'border-slate-300 bg-slate-100'}`}></div>
                                   </div>
                                   <div className="min-w-0 flex-1">
