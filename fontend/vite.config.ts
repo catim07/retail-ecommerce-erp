@@ -17,6 +17,22 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (id.includes('three') || id.includes('@react-three')) return 'vendor-three';
+          if (id.includes('recharts')) return 'vendor-charts';
+          if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('docx')) return 'vendor-docs';
+          if (id.includes('leaflet')) return 'vendor-map';
+          if (id.includes('react-router') || id.includes('@reduxjs') || id.includes('react-dom')) return 'vendor-react';
+          return 'vendor';
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api': 'http://127.0.0.1:3001',
