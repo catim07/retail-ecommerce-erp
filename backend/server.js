@@ -5,7 +5,12 @@ import http from 'http';
 import express from 'express';
 import connectDB from './config/db.js';
 import { Server } from 'socket.io';
+import jwt from 'jsonwebtoken';
 import { isOriginAllowed } from './config/cors.js';
+import User from './models/User.js';
+import SupportTicket from './models/SupportTicket.js';
+import { isUserAccountActive } from './middlewares/auth.js';
+import { resolveUserRoleKey } from './services/rbacService.js';
 
 import mongoose from 'mongoose';
 
@@ -88,21 +93,65 @@ const start = async () => {
     global.io = io; // Make io globally accessible without cyclic imports
     app.set('io', io);
 
+    // Socket.IO JWT Authentication Middleware
+    const ADMIN_SOCKET_ROLES = new Set(['super_admin', 'admin', 'manager', 'staff']);
+    io.use(async (socket, next) => {
+      try {
+        const authHeader = socket.handshake.headers?.authorization;
+        const headerToken = authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+        const token = socket.handshake.auth?.token || headerToken;
+        if (!token) {
+          return next(new Error('Unauthorized: missing token'));
+        }
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        if (!decoded?.id) {
+          return next(new Error('Unauthorized: invalid token'));
+        }
+        const user = await User.findById(decoded.id).select('_id role_id role_key is_active status full_name username avatar');
+        if (!user || !isUserAccountActive(user)) {
+          return next(new Error('Forbidden: account inactive or locked'));
+        }
+        socket.userId = String(user._id);
+        socket.userRole = resolveUserRoleKey(user);
+        socket.user = user;
+        return next();
+      } catch (_err) {
+        return next(new Error('Unauthorized: invalid or expired token'));
+      }
+    });
+
     // Import Family Cart socket handler
     const { handleFamilyCartSocket } = await import('./services/familyCartSocket.js');
 
     io.on('connection', (socket) => {
-      socket.on('join_user', (userId) => {
-        if (userId) {
-          socket.join(`user_${userId}`);
-          console.log(`Socket ${socket.id} joined user_${userId}`);
+      const isSocketAdmin = ADMIN_SOCKET_ROLES.has(socket.userRole);
+
+      socket.on('join_user', (requestedUserId) => {
+        const targetUserId = (isSocketAdmin && requestedUserId) ? String(requestedUserId) : socket.userId;
+        if (targetUserId) {
+          socket.join(`user_${targetUserId}`);
+          console.log(`Socket ${socket.id} joined user_${targetUserId}`);
         }
       });
-      socket.on('join_ticket', (ticketId) => {
-        socket.join(ticketId);
+
+      socket.on('join_ticket', async (ticketId) => {
+        try {
+          if (!ticketId || !mongoose.isValidObjectId(String(ticketId))) return;
+          const ticket = await SupportTicket.findById(ticketId).select('user_id').lean();
+          if (!ticket) return;
+          if (!isSocketAdmin && String(ticket.user_id) !== String(socket.userId)) {
+            return;
+          }
+          socket.join(String(ticket._id));
+        } catch (ticketErr) {
+          console.error('[Socket] join_ticket error:', ticketErr.message);
+        }
       });
+
       socket.on('leave_ticket', (ticketId) => {
-        socket.leave(ticketId);
+        if (ticketId) {
+          socket.leave(String(ticketId));
+        }
       });
 
       // Handle family cart events

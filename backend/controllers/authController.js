@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import crypto from 'crypto';
 import User from '../models/User.js';
 import RefreshToken from '../models/RefreshToken.js';
 import { generateToken, generateRefreshToken, verifyRefreshToken } from '../utils/jwt.js';
@@ -15,7 +16,8 @@ import Review from '../models/Review.js';
 import SupportTicket from '../models/SupportTicket.js';
 import { LoyaltyTransaction } from '../models/Loyalty.js';
 import { CouponUsage } from '../models/Coupon.js';
-import { getPermissionsForUser, mapRoleIdToKey } from '../services/rbacService.js';
+import { getPermissionsForUser, mapRoleIdToKey, resolveUserRoleKey } from '../services/rbacService.js';
+import { isUserAccountActive } from '../middlewares/auth.js';
 import { sendOtpEmail } from '../services/emailService.js';
 import { isValidVietnamPhone, normalizeVietnamPhone } from '../utils/validatePhone.js';
 import { logSecurityEvent } from '../utils/auditLogger.js';
@@ -34,7 +36,9 @@ const EMAIL_OTP_RESEND_SECONDS = Number(process.env.EMAIL_OTP_RESEND_SECONDS || 
 const EMAIL_OTP_MAX_ATTEMPTS = Number(process.env.EMAIL_OTP_MAX_ATTEMPTS || 5);
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
-const generateOtp = () => String(Math.floor(100000 + Math.random() * 900000));
+const generateOtp = () => String(crypto.randomInt(100000, 1000000));
+const isPasswordStrongEnough = (password) => /^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(String(password || ''));
+const hashTokenPrefix = (token) => crypto.createHash('sha256').update(String(token || '')).digest('hex').slice(0, 12);
 
 const getDefaultFrontendRedirect = () => {
   const fallback = 'http://localhost:5173/login';
@@ -136,7 +140,7 @@ const getFacebookOAuthConfig = (req) => {
 };
 
 const issueEmailOtpForUser = async (user, emailInput, options = {}) => {
-  const { bypassResendLimit = false } = options;
+  const { bypassResendLimit = false, purpose = 'email_verify' } = options;
   const normalizedEmail = normalizeEmail(emailInput || user.email);
   if (!normalizedEmail) throw new Error('Email is required');
 
@@ -155,8 +159,10 @@ const issueEmailOtpForUser = async (user, emailInput, options = {}) => {
   const otpHash = await bcrypt.hash(otp, 10);
   const expiresAt = new Date(Date.now() + EMAIL_OTP_TTL_MINUTES * 60 * 1000);
 
-  user.email = normalizedEmail;
-  user.email_verified = false;
+  if (purpose !== 'password_reset') {
+    user.email = normalizedEmail;
+    user.email_verified = false;
+  }
   user.email_verification_code = otpHash;
   user.email_verification_expires_at = expiresAt;
   user.email_verification_attempts = 0;
@@ -173,7 +179,7 @@ const issueEmailOtpForUser = async (user, emailInput, options = {}) => {
 };
 
 const hydrateUserAuthPayload = async (user) => {
-  user.role_key = user.role_key || mapRoleIdToKey(user.role_id);
+  user.role_key = resolveUserRoleKey(user);
   user.permissions = await getPermissionsForUser(user);
   const token = generateToken(user);
   const refreshToken = generateRefreshToken(user);
@@ -190,6 +196,11 @@ const upsertFacebookUser = async ({ facebookId, email, name, avatar }) => {
 
   if (!user && normalizedEmail) {
     user = await User.findOne({ email: normalizedEmail });
+    if (user && (Number(user.role_id) !== 3 || resolveUserRoleKey(user) !== 'customer')) {
+      const err = new Error('Không thể tự động liên kết Facebook với tài khoản nhân viên hoặc quản trị');
+      err.statusCode = 403;
+      throw err;
+    }
   }
 
   if (!user) {
@@ -264,6 +275,9 @@ export const register = async (req, res) => {
     if (!email || !password) {
       return res.status(400).json({ success: false, message: 'Email và mật khẩu là bắt buộc' });
     }
+    if (!isPasswordStrongEnough(password)) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu phải có ít nhất 8 ký tự, bao gồm cả chữ và số' });
+    }
 
     const normalizedRegEmail = normalizeEmail(email);
     const existing = await User.findOne({ email: normalizedRegEmail });
@@ -337,9 +351,9 @@ export const login = async (req, res) => {
       await logSecurityEvent({ userId: null, action: 'LOGIN_FAILED', resource: 'Auth', details: { identifier: emailOrPhone }, ip: req.ip, requestId: req.id, status: 'FAILURE' });
       return res.status(401).json({ success: false, message: 'Email hoặc mật khẩu không đúng' });
     }
-    if (!user.is_active) {
-      await logSecurityEvent({ userId: user._id, action: 'LOGIN_BLOCKED', resource: 'Auth', details: { reason: 'Account locked' }, ip: req.ip, requestId: req.id, status: 'FAILURE' });
-      return res.status(403).json({ success: false, message: 'Tài khoản đã bị khóa' });
+    if (!isUserAccountActive(user)) {
+      await logSecurityEvent({ userId: user._id, action: 'LOGIN_BLOCKED', resource: 'Auth', details: { reason: 'Account locked or inactive' }, ip: req.ip, requestId: req.id, status: 'FAILURE' });
+      return res.status(403).json({ success: false, message: 'Tài khoản đã bị khóa hoặc vô hiệu hóa' });
     }
 
     // SECURITY: If user has no local password (pure OAuth), guide them to the correct provider
@@ -371,7 +385,7 @@ export const login = async (req, res) => {
     const refreshToken = generateRefreshToken(user);
     await RefreshToken.create({ token: refreshToken, user_id: user._id });
 
-    user.role_key = user.role_key || mapRoleIdToKey(user.role_id);
+    user.role_key = resolveUserRoleKey(user);
     user.permissions = await getPermissionsForUser(user);
     user.last_login_at = new Date();
     await user.save();
@@ -414,9 +428,12 @@ export const googleLogin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Google token không hợp lệ' });
     }
 
-    const { sub: googleId, email, name, picture } = payload;
+    const { sub: googleId, email, name, picture, email_verified: googleEmailVerified } = payload;
     if (!email) {
       return res.status(400).json({ success: false, message: 'Google account không cung cấp email' });
+    }
+    if (googleEmailVerified !== true) {
+      return res.status(401).json({ success: false, message: 'Email tài khoản Google chưa được xác thực' });
     }
 
     const normalizedEmail = normalizeEmail(email);
@@ -428,7 +445,11 @@ export const googleLogin = async (req, res) => {
       // Find by email for account linking
       user = await User.findOne({ email: normalizedEmail });
       if (user) {
-        // Link Google to existing account
+        // SECURITY: Disallow OAuth auto-linking onto non-customer accounts
+        if (Number(user.role_id) !== 3 || resolveUserRoleKey(user) !== 'customer') {
+          return res.status(403).json({ success: false, message: 'Không thể tự động liên kết Google với tài khoản nhân viên hoặc quản trị' });
+        }
+        // Link Google to existing customer account
         user.googleId = googleId;
         user.avatar = user.avatar || picture;
         user.full_name = user.full_name || name;
@@ -465,6 +486,10 @@ export const googleLogin = async (req, res) => {
       if (!user.authProviders.includes('google')) {
         user.authProviders.push('google');
       }
+    }
+
+    if (!isUserAccountActive(user)) {
+      return res.status(403).json({ success: false, message: 'Tài khoản đã bị khóa hoặc vô hiệu hóa' });
     }
 
     // Update login_provider to reflect CURRENT login, mark email as verified (Google guarantees it)
@@ -550,6 +575,11 @@ export const facebookAuthCallback = async (req, res) => {
       avatar: profile.avatar,
     });
 
+    if (!isUserAccountActive(user)) {
+      const joiner = redirectTarget.includes('?') ? '&' : '?';
+      return res.redirect(`${redirectTarget}${joiner}oauth_error=account_locked`);
+    }
+
     const payloadData = await hydrateUserAuthPayload(user);
     console.info('[Auth][Facebook] auth payload ready:', {
       userId: String(payloadData?.user?._id || payloadData?.user?.id || ''),
@@ -593,6 +623,10 @@ export const facebookLogin = async (req, res) => {
       avatar: profile.avatar,
     });
 
+    if (!isUserAccountActive(user)) {
+      return res.status(403).json({ success: false, message: 'Tài khoản đã bị khóa hoặc vô hiệu hóa' });
+    }
+
     const payloadData = await hydrateUserAuthPayload(user);
     console.info('[Auth][Facebook] auth payload ready:', {
       userId: String(payloadData?.user?._id || payloadData?.user?.id || ''),
@@ -604,7 +638,7 @@ export const facebookLogin = async (req, res) => {
     return res.json({ success: true, data: payloadData, message: 'Đăng nhập Facebook thành công' });
   } catch (err) {
     console.error('Facebook login error:', err.message);
-    return res.status(500).json({ success: false, message: err.message || 'Facebook login failed' });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message || 'Facebook login failed' });
   }
 };
 
@@ -629,6 +663,9 @@ export const requestEmailOtp = async (req, res) => {
       user = await User.findOne({ email: normalizedEmail });
       if (!user) {
         return res.status(404).json({ success: false, message: 'Khong tim thay tai khoan voi email nay' });
+      }
+      if (user.email_verified === true) {
+        return res.status(400).json({ success: false, message: 'Email đã được xác thực' });
       }
     }
 
@@ -683,6 +720,9 @@ export const resendEmailOtp = async (req, res) => {
       user = await User.findOne({ email: normalizedEmail });
       if (!user) {
         return res.status(404).json({ success: false, message: 'Khong tim thay tai khoan voi email nay' });
+      }
+      if (user.email_verified === true) {
+        return res.status(400).json({ success: false, message: 'Email đã được xác thực' });
       }
     }
 
@@ -799,7 +839,15 @@ export const refresh = async (req, res) => {
     if (storedToken.is_revoked) {
       // Invalidate ALL sessions for this user (force logout everywhere)
       await RefreshToken.deleteMany({ user_id: storedToken.user_id });
-      await logSecurityEvent({ userId: storedToken.user_id, action: 'TOKEN_REUSE_DETECTED', resource: 'Auth', details: { token: refreshToken }, ip: req.ip, requestId: req.id, status: 'SUSPICIOUS' });
+      await logSecurityEvent({
+        userId: storedToken.user_id,
+        action: 'TOKEN_REUSE_DETECTED',
+        resource: 'Auth',
+        details: { tokenHashPrefix: hashTokenPrefix(refreshToken) },
+        ip: req.ip,
+        requestId: req.id,
+        status: 'SUSPICIOUS',
+      });
       return res.status(401).json({ success: false, message: 'Security alert: Token reuse detected. All sessions terminated.' });
     }
 
@@ -807,6 +855,10 @@ export const refresh = async (req, res) => {
     const user = await User.findById(decoded.id);
     if (!user) {
       return res.status(401).json({ success: false, message: 'Invalid refresh token' });
+    }
+    if (!isUserAccountActive(user)) {
+      await RefreshToken.deleteMany({ user_id: user._id });
+      return res.status(403).json({ success: false, message: 'Tài khoản đã bị khóa hoặc vô hiệu hóa' });
     }
 
     // Token rotation: Mark old token as revoked, generate new
@@ -949,13 +1001,20 @@ export const forgotPassword = async (req, res) => {
     const user = await User.findOne({ email: normalizedEmail });
 
     // We intentionally return a success message even if the user is not found to prevent email enumeration
-    if (!user) {
+    if (!user || !isUserAccountActive(user)) {
       return res.json({ success: true, message: 'Nếu email tồn tại trên hệ thống, bạn sẽ nhận được mã OTP' });
     }
-    // Allow forgot-password for OAuth-only accounts to let them define a password
+    // Issue password-reset OTP without flipping user.email_verified and with resend cooldown enforced
     try {
-      await issueEmailOtpForUser(user, normalizedEmail, { bypassResendLimit: true });
+      await issueEmailOtpForUser(user, normalizedEmail, { purpose: 'password_reset' });
     } catch (err) {
+      if (err.code === 'OTP_RATE_LIMITED') {
+        return res.status(429).json({
+          success: false,
+          message: err.message,
+          retry_after: err.retryAfter,
+        });
+      }
       console.error('Failed to send forgot password OTP:', err);
     }
 
@@ -966,12 +1025,14 @@ export const forgotPassword = async (req, res) => {
 };
 
 // POST /api/auth/reset-password
-// SECURITY: Only allow reset for accounts that already have 'local' in authProviders.
 export const resetPassword = async (req, res) => {
   try {
     const { email, otp, newPassword } = req.body;
     if (!email || !otp || !newPassword) {
       return res.status(400).json({ success: false, message: 'Vui lòng cung cấp đầy đủ email, OTP và mật khẩu mới' });
+    }
+    if (!isPasswordStrongEnough(newPassword)) {
+      return res.status(400).json({ success: false, message: 'Mật khẩu mới phải có ít nhất 8 ký tự, bao gồm cả chữ và số' });
     }
 
     const normalizedEmail = normalizeEmail(email);
@@ -979,6 +1040,9 @@ export const resetPassword = async (req, res) => {
 
     if (!user) {
       return res.status(404).json({ success: false, message: 'Người dùng không tồn tại' });
+    }
+    if (!isUserAccountActive(user)) {
+      return res.status(403).json({ success: false, message: 'Tài khoản đã bị khóa hoặc vô hiệu hóa' });
     }
 
     // Allow password reset for OAuth-only accounts once they verify with OTP
@@ -1073,8 +1137,8 @@ export const profileSummary = async (req, res) => {
     const userId = req.userId;
     const [totalOrders, processingOrders, shippingOrders, deliveredOrders, cancelledOrders, addressCount, paymentMethodCount, unreadNotifications, reviewCount, openTickets, loyaltyTx, couponUsageCount] = await Promise.all([
       Order.countDocuments({ user_id: userId }),
-      Order.countDocuments({ user_id: userId, status: { $in: ['PENDING', 'CONFIRMED', 'PROCESSING'] } }),
-      Order.countDocuments({ user_id: userId, status: 'SHIPPING' }),
+      Order.countDocuments({ user_id: userId, status: { $in: ['PENDING', 'CONFIRMED', 'PROCESSING', 'READY_FOR_PICKUP', 'ASSIGNED'] } }),
+      Order.countDocuments({ user_id: userId, status: { $in: ['SHIPPING', 'PICKED_UP', 'OUT_FOR_DELIVERY', 'FAILED_DELIVERY'] } }),
       Order.countDocuments({ user_id: userId, status: 'DELIVERED' }),
       Order.countDocuments({ user_id: userId, status: 'CANCELLED' }),
       Address.countDocuments({ user_id: userId }),

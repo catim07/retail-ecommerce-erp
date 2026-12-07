@@ -6,9 +6,15 @@
  * 
  * Usage: node scripts/backfill_branch_coordinates.js
  */
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import mongoose from 'mongoose';
 import Branch from '../models/Branch.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const KNOWN_COORDINATES = {
   // Mapping by city / known address keywords

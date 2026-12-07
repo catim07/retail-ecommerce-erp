@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import passport from 'passport';
-import { auth, optionalAuth } from '../middlewares/auth.js';
+import { auth, optionalAuth, isUserAccountActive } from '../middlewares/auth.js';
 import * as c from '../controllers/authController.js';
 import { generateToken, generateRefreshToken } from '../utils/jwt.js';
-import { getPermissionsForUser, mapRoleIdToKey } from '../services/rbacService.js';
+import { getPermissionsForUser, resolveUserRoleKey } from '../services/rbacService.js';
+import RefreshToken from '../models/RefreshToken.js';
 import { z } from 'zod';
 import { validate } from '../middlewares/validate.js';
 import { strictAuthLimiter } from '../middlewares/rateLimiters.js';
@@ -131,11 +132,16 @@ router.get('/facebook/callback', (req, res, next) => {
 				return res.redirect(buildFrontendUrl('/login', { oauth_error: 'facebook_auth_failed' }));
 			}
 
-			user.role_key = user.role_key || mapRoleIdToKey(user.role_id);
+			if (!isUserAccountActive(user)) {
+				return res.redirect(buildFrontendUrl('/login', { oauth_error: 'account_locked' }));
+			}
+
+			user.role_key = resolveUserRoleKey(user);
 			user.permissions = await getPermissionsForUser(user);
 
 			const token = generateToken(user);
 			const refreshToken = generateRefreshToken(user);
+			await RefreshToken.create({ token: refreshToken, user_id: user._id });
 			user.refresh_token = refreshToken;
 			user.last_login_at = new Date();
 			await user.save();

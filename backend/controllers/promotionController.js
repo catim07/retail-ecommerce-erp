@@ -437,7 +437,7 @@ export const applicable = async (req, res) => {
 // body = { cartItems: [], branchId: '...', couponCode: '...' }
 export const calculate = async (req, res) => {
     try {
-        const { cartItems, branchId, couponCode, shippingFeeBase } = req.body;
+        const { cartItems, branchId, couponCode, shippingFeeBase, address } = req.body;
         const userId = req.user ? (req.user._id || req.user.id) : null;
 
         if (!Array.isArray(cartItems) || cartItems.length === 0) {
@@ -463,6 +463,7 @@ export const calculate = async (req, res) => {
             shipping_voucher_id: req.body.shipping_voucher_id,
             shippingFeeBase,
             userId,
+            address: address || req.body.orderAddress || req.body.order_address,
         });
         return res.json({ success: true, data });
     } catch (err) {

@@ -47,7 +47,7 @@ export async function expireSinglePayment(tx, session = null) {
       ? await Order.findById(orderIdStr).session(session)
       : await Order.findById(orderIdStr);
 
-    if (order && order.status === 'PENDING') {
+    if (order && order.status === 'PENDING' && order.payment?.method !== 'COD' && order.payment?.status !== 'PAID') {
       // A. Restore inventory (idempotent via order flag)
       if (!order.is_inventory_restored) {
         await inventoryService.restoreInventoryFromOrder(order.items, session, order._id);
@@ -189,7 +189,7 @@ export async function finalizePaymentTransaction(tx, session = null) {
       ? await Order.findById(orderIdStr).session(session)
       : await Order.findById(orderIdStr);
       
-    if (order && order.status !== 'CANCELLED' && order.payment_status !== 'PAID') {
+    if (order && order.status !== 'CANCELLED' && order.payment?.status !== 'PAID') {
       order.payment_status = 'PAID';
       order.status = 'CONFIRMED';
       if (order.payment) {
@@ -410,12 +410,12 @@ export async function expireStaleOrders() {
         ? await Order.findById(order._id).session(session)
         : await Order.findById(order._id);
 
-      if (!currentOrder || currentOrder.status !== 'PENDING') {
+      if (!currentOrder || currentOrder.status !== 'PENDING' || currentOrder.payment?.status === 'PAID') {
         if (session) {
           await session.abortTransaction();
           session.endSession();
         }
-        continue; // Already processed
+        continue; // Already processed or paid
       }
 
       const isCOD = currentOrder.payment?.method === 'COD';

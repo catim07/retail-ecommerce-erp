@@ -51,11 +51,14 @@ export const DEFAULT_PERMISSIONS = [
   { key: 'settings.write', group: 'settings', label: 'Write settings' },
   // Audit
   { key: 'audit.read', group: 'audit', label: 'Read audit logs' },
+  // Delivery / Shipper
+  { key: 'delivery.read', group: 'delivery', label: 'Read deliveries' },
+  { key: 'delivery.write', group: 'delivery', label: 'Manage deliveries' },
   // Roles — super_admin only
   { key: 'roles.manage', group: 'roles', label: 'Manage roles & permissions' },
 ];
 
-const DEFAULT_ROLES = [
+export const DEFAULT_ROLES = [
   {
     key: 'super_admin',
     name: 'Super Admin',
@@ -135,6 +138,14 @@ const DEFAULT_ROLES = [
     ],
   },
   {
+    key: 'shipper',
+    name: 'Nhân viên giao hàng',
+    role_id: 6,
+    level: 40,
+    is_system: true,
+    permissions: ['delivery.read', 'delivery.write', 'orders.read'],
+  },
+  {
     key: 'customer',
     name: 'Customer',
     role_id: 3,
@@ -150,9 +161,16 @@ const ROLE_ID_TO_KEY = {
   3: 'customer',
   4: 'manager',
   5: 'staff',
+  6: 'shipper',
 };
 
 export const mapRoleIdToKey = (roleId) => ROLE_ID_TO_KEY[Number(roleId)] || 'customer';
+
+export const resolveUserRoleKey = (user) => {
+  if (!user) return 'customer';
+  if (user.role_key === 'shipper') return 'shipper';
+  return user.role_key || mapRoleIdToKey(user.role_id);
+};
 
 export async function ensureRbacSeed() {
   for (const perm of DEFAULT_PERMISSIONS) {
@@ -189,77 +207,38 @@ export async function ensureRbacSeed() {
       await existing.save();
     }
   }
-
-  // Ensure default admin user admin@lottemart.vn exists and is active
-  try {
-    const mongoose = (await import('mongoose')).default;
-    const User = mongoose.model('User');
-    const adminEmail = 'admin@lottemart.vn';
-    const adminUser = await User.findOne({ email: adminEmail });
-    if (!adminUser) {
-      const bcrypt = await import('bcryptjs');
-      const hash = await bcrypt.default.hash('Admin@123', 10);
-      await User.create({
-        username: 'admin',
-        full_name: 'Admin Lotte',
-        email: adminEmail,
-        password_hash: hash,
-        role_id: 1,
-        is_active: true,
-        email_verified: true,
-        status: 'ACTIVE',
-        membership_level: 'Kim Cương',
-        lotte_points: 9999,
-      });
-      console.info(`[RBAC] Default admin ${adminEmail} created successfully.`);
-    } else {
-      let changed = false;
-      if (!adminUser.is_active || adminUser.status !== 'ACTIVE') {
-        adminUser.is_active = true;
-        adminUser.status = 'ACTIVE';
-        changed = true;
-      }
-      if (adminUser.role_id !== 1) {
-        adminUser.role_id = 1;
-        changed = true;
-      }
-      const bcrypt = await import('bcryptjs');
-      const isCorrect = adminUser.password_hash ? await bcrypt.default.compare('Admin@123', adminUser.password_hash) : false;
-      if (!isCorrect) {
-        adminUser.password_hash = await bcrypt.default.hash('Admin@123', 10);
-        changed = true;
-      }
-      if (changed) {
-        await adminUser.save();
-        console.info(`[RBAC] Default admin ${adminEmail} status, role, and password synchronized.`);
-      }
-    }
-  } catch (adminErr) {
-    console.error('[RBAC] Failed to ensure default admin exists:', adminErr.message);
-  }
 }
 
 export async function getRoleByUser(user) {
   if (!user) return null;
-  const roleKey = user.role_key || mapRoleIdToKey(user.role_id);
+  const roleKey = resolveUserRoleKey(user);
   return Role.findOne({ key: roleKey, is_active: true }).lean();
 }
 
 export async function getPermissionsForUser(user) {
   if (!user) return [];
-  if (Number(user.role_id) === 1) {
+  if (isSuperAdmin(user)) {
     const all = await Permission.find({ is_active: true }).select('key -_id').lean();
-    return all.map((p) => p.key);
+    return all.length > 0 ? all.map((p) => p.key) : DEFAULT_PERMISSIONS.map((p) => p.key);
   }
-  if (Array.isArray(user.permissions) && user.permissions.length > 0) return user.permissions;
 
   const role = await getRoleByUser(user);
-  return Array.isArray(role?.permissions) ? role.permissions : [];
+  if (role && Array.isArray(role.permissions)) {
+    return role.permissions;
+  }
+
+  const roleKey = resolveUserRoleKey(user);
+  const defaultRole = DEFAULT_ROLES.find((r) => r.key === roleKey);
+  if (defaultRole && Array.isArray(defaultRole.permissions)) {
+    return defaultRole.permissions;
+  }
+
+  return Array.isArray(user.permissions) ? user.permissions : [];
 }
 
 export function isSuperAdmin(user) {
   if (!user) return false;
-  return Number(user.role_id) === 1 || user.role_key === 'super_admin';
+  return resolveUserRoleKey(user) === 'super_admin';
 }
 
-export default { ensureRbacSeed, getPermissionsForUser, mapRoleIdToKey, isSuperAdmin };
+export default { ensureRbacSeed, getPermissionsForUser, mapRoleIdToKey, resolveUserRoleKey, isSuperAdmin };

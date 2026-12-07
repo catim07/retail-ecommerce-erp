@@ -1,34 +1,52 @@
 import cors from 'cors';
 
-const allowedOrigins = [
+const devOrigins = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'http://localhost:3000',
-  'https://lottemart-frontend.vercel.app'
 ];
 
+const prodOrigins = [
+  'https://lottemart-frontend.vercel.app',
+];
+
+const parseEnvOrigins = () => {
+  const list = [];
+  if (process.env.FRONTEND_URL) {
+    list.push(process.env.FRONTEND_URL.trim());
+  }
+  if (process.env.CORS_ALLOWED_ORIGINS) {
+    process.env.CORS_ALLOWED_ORIGINS.split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .forEach((origin) => list.push(origin));
+  }
+  return list;
+};
+
 /**
- * Checks if the request origin matches the allowed list or vercel.app subdomains.
- * Supports:
- * - Localhost developers
- * - Specific Vercel custom domains
- * - Wildcard *.vercel.app preview / branch deployments
+ * Checks if the request origin matches the allowed list.
+ * In production, wildcard *.vercel.app origins are disabled; only explicitly configured origins are allowed.
  */
 export const isOriginAllowed = (origin) => {
   if (!origin) return true; // Allow server-to-server or same-origin requests
-  
-  // Clean up origin
+
   const cleanedOrigin = origin.trim();
+  const isProd = process.env.NODE_ENV === 'production';
 
-  // Check static list
-  if (allowedOrigins.includes(cleanedOrigin)) return true;
+  const allowed = new Set([
+    ...prodOrigins,
+    ...parseEnvOrigins(),
+    ...(isProd ? [] : devOrigins),
+  ]);
 
-  // Check env variable FRONTEND_URL if set
-  if (process.env.FRONTEND_URL && cleanedOrigin === process.env.FRONTEND_URL.trim()) return true;
+  if (allowed.has(cleanedOrigin)) return true;
 
-  // Match https://*.vercel.app (and optional http for dev/previews)
-  const vercelPattern = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)*vercel\.app$/;
-  if (vercelPattern.test(cleanedOrigin)) return true;
+  // Allow *.vercel.app preview deployments ONLY outside production
+  if (!isProd) {
+    const vercelPattern = /^https?:\/\/(?:[a-zA-Z0-9-]+\.)*vercel\.app$/;
+    if (vercelPattern.test(cleanedOrigin)) return true;
+  }
 
   return false;
 };

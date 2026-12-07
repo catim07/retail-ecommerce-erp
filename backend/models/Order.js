@@ -53,7 +53,7 @@ const orderSchema = new mongoose.Schema({
     ward: String,
     note: String,
   },
-  status: { type: String, default: 'PENDING', enum: ['PENDING', 'CONFIRMED', 'PROCESSING', 'SHIPPING', 'DELIVERED', 'CANCELLED', 'RETURNED', 'REFUNDED'] },
+  status: { type: String, default: 'PENDING', enum: ['PENDING', 'CONFIRMED', 'PROCESSING', 'READY_FOR_PICKUP', 'ASSIGNED', 'PICKED_UP', 'SHIPPING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED_DELIVERY', 'CANCELLED', 'RETURNED', 'REFUNDED'] },
   subtotal: { type: Number, default: 0 },
   shipping_fee: { type: Number, default: 0 },
   discount_amount: { type: Number, default: 0 },
@@ -64,6 +64,7 @@ const orderSchema = new mongoose.Schema({
     method: { type: String, default: 'COD' },
     status: { type: String, default: 'PENDING' },
     transaction_id: { type: String, default: null },
+    paid_at: { type: Date, default: null },
   },
   tracking: {
     tracking_number: { type: String, default: null },
@@ -82,6 +83,14 @@ const orderSchema = new mongoose.Schema({
   delivery_slot: { type: mongoose.Schema.Types.Mixed, default: null },
   branch_id: { type: mongoose.Schema.Types.Mixed, default: null },
   branch_name: { type: String, default: '' },
+  shipper_id: { type: mongoose.Schema.Types.Mixed, default: null },
+  assigned_at: { type: Date, default: null },
+  pickup_at: { type: Date, default: null },
+  delivered_at: { type: Date, default: null },
+  cod_collected_amount: { type: Number, default: 0 },
+  cod_collected_at: { type: Date, default: null },
+  delivery_attempts: { type: Number, default: 0 },
+  failed_delivery_reason: { type: String, default: null },
   pricing_breakdown: {
     subtotal: { type: Number, default: 0 },
     item_discounts: { type: Number, default: 0 },
@@ -119,7 +128,19 @@ const orderSchema = new mongoose.Schema({
   is_promotion_restored: { type: Boolean, default: false },
   is_hot_deal_restored: { type: Boolean, default: false },
   is_wallet_refunded: { type: Boolean, default: false },
+  is_points_awarded: { type: Boolean, default: false },
   is_points_reversed: { type: Boolean, default: false },
+  refunded_amount: { type: Number, default: 0 },
+  distance_km: { type: Number, default: 0 },
+  branch_coordinates: {
+    lat: Number,
+    lng: Number
+  },
+  customer_coordinates: {
+    lat: Number,
+    lng: Number
+  },
+  shipping_fee_rule: { type: mongoose.Schema.Types.Mixed, default: null },
   timeline: [{
     status: { type: String },
     timestamp: { type: Date, default: Date.now }

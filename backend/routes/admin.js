@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { auth, admin } from '../middlewares/auth.js';
+import { auth, optionalAuth, admin, requireRoles, requirePermission, requireSuperAdmin, isUserAccountActive } from '../middlewares/auth.js';
+import { strictAuthLimiter } from '../middlewares/rateLimiters.js';
 import { AdminSetting, AuditLog, NotificationTemplate } from '../models/Misc.js';
 import * as bc from '../controllers/bannerController.js';
 import { forProduct, create as createReview } from '../controllers/reviewController.js';
@@ -8,12 +9,27 @@ import Role from '../models/Role.js';
 import { generateToken } from '../utils/jwt.js';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
-import { ensureRbacSeed, getPermissionsForUser, mapRoleIdToKey } from '../services/rbacService.js';
+import { ensureRbacSeed, getPermissionsForUser, resolveUserRoleKey, isSuperAdmin } from '../services/rbacService.js';
 import { resolveProductPricing } from '../services/pricingResolverService.js';
 import { logActivity } from '../services/auditService.js';
 import { invalidateMaintenanceCache } from '../middlewares/maintenanceGuard.js';
+import { expireSinglePayment } from '../services/paymentTimeoutService.js';
 
 const router = Router();
+
+const PUBLIC_SETTING_KEYS = new Set([
+  'system_name',
+  'brand_name',
+  'brand_logo_url',
+  'favicon_url',
+  'maintenance_mode',
+  'support_phone',
+  'support_email',
+  'store_address',
+]);
+
+const ADMIN_PANEL_ROLES = new Set(['super_admin', 'admin', 'manager', 'staff']);
+const PORTAL_LOGIN_ROLES = new Set(['super_admin', 'admin', 'manager', 'staff', 'shipper']);
 
 router.get('/analytics', auth, admin, async (req, res) => {
   try {
@@ -75,7 +91,7 @@ router.get('/analytics', auth, admin, async (req, res) => {
 });
 
 // Admin Restore Endpoints
-router.post('/restore/:model/:id', auth, admin, async (req, res) => {
+router.post('/restore/:model/:id', auth, admin, requireSuperAdmin, async (req, res) => {
   try {
     const { model, id } = req.params;
     let Model;
@@ -89,95 +105,99 @@ router.post('/restore/:model/:id', auth, admin, async (req, res) => {
       { $set: { is_deleted: false } },
       { new: true }
     );
-    
+
     if (!doc) return res.status(404).json({ success: false, message: 'Document not found or not deleted' });
-    
-    res.json({ success: true, message: 'Restored successfully', data: doc });
+
+    const sanitized = doc.toPublic ? doc.toPublic() : (doc.toObject ? doc.toObject() : { ...doc });
+    delete sanitized.password_hash;
+    delete sanitized.refresh_token;
+    delete sanitized.email_otp_hash;
+    delete sanitized.email_verification_code;
+
+    res.json({ success: true, message: 'Restored successfully', data: sanitized });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 });
 
 // Admin auth
-router.post('/auth/login', async (req, res) => {
+router.post('/auth/login', strictAuthLimiter, async (req, res) => {
   try {
     await ensureRbacSeed();
     const { email, password } = req.body;
     const loginInput = email?.trim();
-    if (!loginInput) {
-      return res.status(400).json({ success: false, message: 'Vui lòng cung cấp tài khoản đăng nhập' });
+    if (!loginInput || !password) {
+      return res.status(400).json({ success: false, message: 'Vui lòng cung cấp tài khoản và mật khẩu' });
     }
     const normalizedInput = loginInput.toLowerCase();
-    
-    // Log if seed account is missing
-    if (normalizedInput === 'admin@lottemart.vn') {
-      const exists = await User.findOne({ email: normalizedInput });
-      if (!exists) {
-        console.warn(`[Admin Auth] Warning: Seed admin account 'admin@lottemart.vn' is missing from the database.`);
-      }
-    }
 
-    let user = await User.findOne({
+    const user = await User.findOne({
       $or: [
         { email: normalizedInput },
         { username: loginInput }
       ]
     });
 
-    if (!user) {
-      return res.status(401).json({ success: false, message: 'Tài khoản không tồn tại' });
-    }
-
-    if (Number(user.role_id) === 3 || user.role_key === 'customer') {
-      return res.status(403).json({ success: false, message: 'Không có quyền truy cập admin' });
-    }
-    
-    if (user.status === 'LOCKED' || !user.is_active) {
-      return res.status(403).json({ success: false, message: 'Tài khoản admin đã bị khóa' });
-    }
-
-    if (user.status === 'INACTIVE') {
-      return res.status(403).json({ success: false, message: 'Tài khoản admin chưa được kích hoạt' });
-    }
-
-    if (!user.password_hash) {
-      console.error(`[Admin Auth] User ${normalizedInput} has no password hash.`);
-      return res.status(401).json({ success: false, message: 'Tài khoản chưa thiết lập mật khẩu' });
+    if (!user || !user.password_hash) {
+      return res.status(401).json({ success: false, message: 'Tài khoản hoặc mật khẩu không chính xác' });
     }
 
     const valid = await user.comparePassword(password);
     if (!valid) {
-      return res.status(401).json({ success: false, message: 'Mật khẩu không chính xác' });
+      return res.status(401).json({ success: false, message: 'Tài khoản hoặc mật khẩu không chính xác' });
     }
-    
+
+    const roleKey = resolveUserRoleKey(user);
+    if (!PORTAL_LOGIN_ROLES.has(roleKey) && Number(user.role_id) !== 6) {
+      return res.status(403).json({ success: false, message: 'Không có quyền truy cập admin' });
+    }
+
+    if (!isUserAccountActive(user)) {
+      return res.status(403).json({ success: false, message: 'Tài khoản admin đã bị khóa hoặc chưa được kích hoạt' });
+    }
+
     const token = generateToken(user);
-    user.role_key = user.role_key || mapRoleIdToKey(user.role_id);
+    user.role_key = roleKey;
     user.permissions = await getPermissionsForUser(user);
-    user.last_login_at = new Date(); 
+    user.last_login_at = new Date();
     await user.save();
-    
+
     return res.json({ success: true, data: { token, admin: user.toPublic() } });
-  } catch (err) { 
+  } catch (err) {
     console.error('Admin login error:', err);
-    return res.status(500).json({ success: false, message: err.message }); 
+    return res.status(500).json({ success: false, message: err.message });
   }
 });
 
-router.get('/auth/verify', auth, admin, (req, res) => {
+router.get('/auth/verify', auth, requireRoles('super_admin', 'admin', 'manager', 'staff', 'shipper'), (req, res) => {
   return res.json({ success: true, data: { admin: req.user.toPublic() } });
 });
 
-// Admin settings
-router.get('/settings', async (req, res) => {
+// Admin settings — public allowlist when unauthenticated/non-admin; full settings when authenticated with settings.read
+router.get('/settings', optionalAuth, async (req, res) => {
   try {
     const settings = await AdminSetting.find();
+    let canReadFull = false;
+    if (req.user && isUserAccountActive(req.user)) {
+      if (isSuperAdmin(req.user)) {
+        canReadFull = true;
+      } else {
+        const perms = await getPermissionsForUser(req.user);
+        canReadFull = perms.includes('settings.read') || perms.includes('settings.*') || perms.includes('*');
+      }
+    }
+
     const obj = {};
-    settings.forEach(s => { obj[s.key] = s.value; });
+    settings.forEach((s) => {
+      if (canReadFull || PUBLIC_SETTING_KEYS.has(s.key)) {
+        obj[s.key] = s.value;
+      }
+    });
     return res.json({ success: true, data: obj });
   } catch (err) { return res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/settings', auth, admin, async (req, res) => {
+router.put('/settings', auth, admin, requirePermission('settings.write'), async (req, res) => {
   try {
     const oldSettings = await AdminSetting.find();
     const oldMap = {};
@@ -187,24 +207,33 @@ router.put('/settings', auth, admin, async (req, res) => {
       const oldValue = oldMap[key];
       if (oldValue !== value) {
         await AdminSetting.findOneAndUpdate({ key }, { key, value }, { upsert: true });
-        
+
         if (key === 'maintenance_mode') {
           invalidateMaintenanceCache();
-          if (value === true || value === 'true') {
+          const isMaintenanceOn = value === true || value === 'true';
+          if (isMaintenanceOn) {
             try {
               const { PaymentTransaction } = await import('../models/Payment.js');
-              const result = await PaymentTransaction.updateMany(
-                { status: { $in: ['PENDING', 'PROCESSING'] } },
-                { $set: { status: 'CANCELLED', 'metadata.cancel_reason': 'System entered maintenance mode' } }
-              );
-              console.info(`[Maintenance] Cancelled ${result.modifiedCount} pending/processing payment transactions.`);
+              const pendingTxs = await PaymentTransaction.find({
+                status: { $in: ['PENDING', 'PROCESSING'] },
+              });
+              let expiredCount = 0;
+              for (const tx of pendingTxs) {
+                try {
+                  await expireSinglePayment(tx);
+                  expiredCount++;
+                } catch (txErr) {
+                  console.error(`[Maintenance] Failed to expire payment ${tx._id}:`, txErr.message);
+                }
+              }
+              console.info(`[Maintenance] Cleanly expired ${expiredCount}/${pendingTxs.length} pending/processing payment sessions.`);
             } catch (payErr) {
-              console.error('[Maintenance] Failed to cancel pending payments:', payErr.message);
+              console.error('[Maintenance] Failed to expire pending payments:', payErr.message);
             }
           }
           if (global.io) {
-            console.info(`[Socket] Broadcasting maintenance:${value ? 'on' : 'off'}`);
-            global.io.emit(`maintenance:${value ? 'on' : 'off'}`);
+            console.info(`[Socket] Broadcasting maintenance:${isMaintenanceOn ? 'on' : 'off'}`);
+            global.io.emit(`maintenance:${isMaintenanceOn ? 'on' : 'off'}`);
           }
         }
 
@@ -232,13 +261,13 @@ router.put('/settings', auth, admin, async (req, res) => {
   } catch (err) { return res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.post('/settings/reset', auth, admin, async (req, res) => {
+router.post('/settings/reset', auth, admin, requireSuperAdmin, async (req, res) => {
   try { await AdminSetting.deleteMany({}); return res.json({ success: true, message: 'Đã đặt lại' }); }
   catch (err) { return res.status(500).json({ success: false, message: err.message }); }
 });
 
 // Audit logs
-router.get('/audit-logs', auth, admin, async (req, res) => {
+router.get('/audit-logs', auth, admin, requirePermission('audit.read'), async (req, res) => {
   try {
     const data = await AuditLog.find().sort('-created_at').limit(100);
     return res.json({ success: true, data });
@@ -246,13 +275,22 @@ router.get('/audit-logs', auth, admin, async (req, res) => {
 });
 
 // Notification templates
-router.get('/notification-templates', auth, admin, async (req, res) => {
+router.get('/notification-templates', auth, admin, requirePermission('settings.read'), async (req, res) => {
   try { return res.json({ success: true, data: await NotificationTemplate.find() }); }
   catch (err) { return res.status(500).json({ success: false, message: err.message }); }
 });
 
-router.put('/notification-templates/:id', auth, admin, async (req, res) => {
-  try { return res.json({ success: true, data: await NotificationTemplate.findByIdAndUpdate(req.params.id, req.body, { new: true }) }); }
+router.put('/notification-templates/:id', auth, admin, requirePermission('settings.write'), async (req, res) => {
+  try {
+    const ALLOWED_TEMPLATE_FIELDS = ['title', 'body', 'subject', 'channels', 'is_active', 'description'];
+    const updates = {};
+    for (const field of ALLOWED_TEMPLATE_FIELDS) {
+      if (req.body && req.body[field] !== undefined) {
+        updates[field] = req.body[field];
+      }
+    }
+    return res.json({ success: true, data: await NotificationTemplate.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true }) });
+  }
   catch (err) { return res.status(500).json({ success: false, message: err.message }); }
 });
 
@@ -276,9 +314,9 @@ router.get('/analytics/dashboard', auth, admin, async (req, res) => {
 
 // Hot deals, featured collections, delivery slots (mounted under /api/admin but also accessible from /api/)
 router.get('/hot-deals', bc.listHotDeals);
-router.post('/hot-deals', auth, admin, bc.createHotDeal);
-router.put('/hot-deals/:id', auth, admin, bc.updateHotDeal);
-router.delete('/hot-deals/:id', auth, admin, bc.deleteHotDeal);
+router.post('/hot-deals', auth, admin, requirePermission('flash_deals.write'), bc.createHotDeal);
+router.put('/hot-deals/:id', auth, admin, requirePermission('flash_deals.write'), bc.updateHotDeal);
+router.delete('/hot-deals/:id', auth, admin, requirePermission('flash_deals.write'), bc.deleteHotDeal);
 router.get('/featured-collections', bc.listFeaturedCollections);
 router.get('/delivery-slots', bc.listDeliverySlots);
 
@@ -302,7 +340,7 @@ router.get('/membership-tiers', (req, res) => res.json({ success: true, data: [{
 // ═══════════════════════════════════════════════════════
 // DEAD LETTER QUEUE — View failed background jobs
 // ═══════════════════════════════════════════════════════
-router.get('/failed-jobs', auth, admin, async (req, res) => {
+router.get('/failed-jobs', auth, admin, requirePermission('audit.read'), async (req, res) => {
   try {
     const { getFailedJobs } = await import('../services/queueService.js');
     const jobs = await getFailedJobs();
@@ -315,7 +353,7 @@ router.get('/failed-jobs', auth, admin, async (req, res) => {
 // ═══════════════════════════════════════════════════════
 // FEATURE FLAGS — Dynamic enable/disable features
 // ═══════════════════════════════════════════════════════
-router.get('/feature-flags', auth, admin, async (req, res) => {
+router.get('/feature-flags', auth, admin, requirePermission('settings.read'), async (req, res) => {
   try {
     const { getAllFlags } = await import('../services/featureFlagService.js');
     const flags = await getAllFlags();
@@ -325,7 +363,7 @@ router.get('/feature-flags', auth, admin, async (req, res) => {
   }
 });
 
-router.put('/feature-flags/:key', auth, admin, async (req, res) => {
+router.put('/feature-flags/:key', auth, admin, requirePermission('settings.write'), async (req, res) => {
   try {
     const { upsertFlag } = await import('../services/featureFlagService.js');
     const flag = await upsertFlag(
@@ -339,7 +377,7 @@ router.put('/feature-flags/:key', auth, admin, async (req, res) => {
   }
 });
 
-router.delete('/feature-flags/:key', auth, admin, async (req, res) => {
+router.delete('/feature-flags/:key', auth, admin, requirePermission('settings.write'), async (req, res) => {
   try {
     const { deleteFlag } = await import('../services/featureFlagService.js');
     await deleteFlag(req.params.key);
@@ -352,7 +390,7 @@ router.delete('/feature-flags/:key', auth, admin, async (req, res) => {
 // ═══════════════════════════════════════════════════════
 // BACKUP MANAGEMENT — View history & trigger manual backup
 // ═══════════════════════════════════════════════════════
-router.get('/backups', auth, admin, async (req, res) => {
+router.get('/backups', auth, admin, requireSuperAdmin, async (req, res) => {
   try {
     const { getBackupHistory } = await import('../scripts/backupMongoDB.js');
     const backups = await getBackupHistory();
@@ -362,7 +400,7 @@ router.get('/backups', auth, admin, async (req, res) => {
   }
 });
 
-router.post('/backups', auth, admin, async (req, res) => {
+router.post('/backups', auth, admin, requireSuperAdmin, async (req, res) => {
   try {
     const { performBackup } = await import('../scripts/backupMongoDB.js');
     const meta = await performBackup();

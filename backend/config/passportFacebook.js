@@ -1,6 +1,7 @@
 import passport from 'passport';
 import { Strategy as FacebookStrategy } from 'passport-facebook';
 import User from '../models/User.js';
+import { resolveUserRoleKey } from '../services/rbacService.js';
 
 const normalizeEmail = (value) => String(value || '').trim().toLowerCase();
 
@@ -47,6 +48,9 @@ export const configurePassportFacebook = () => {
 
           if (!user && profileEmail) {
             user = await User.findOne({ email: profileEmail });
+            if (user && (Number(user.role_id) !== 3 || resolveUserRoleKey(user) !== 'customer')) {
+              return done(null, false, { message: 'Không hỗ trợ đăng nhập OAuth cho tài khoản quản trị' });
+            }
           }
 
           if (!user) {

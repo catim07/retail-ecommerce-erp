@@ -6,6 +6,8 @@ import { resolveProductPricing } from '../services/pricingResolverService.js';
 import { HotDeal } from '../models/Misc.js';
 import Promotion from '../models/Promotion.js';
 
+const escapeRegex = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const parseBranchId = (id) => {
   if (!id) return null;
   if (id === 'HCM01' || String(id) === '1') return new mongoose.Types.ObjectId('000000000000000000000001');
@@ -65,7 +67,7 @@ export const list = async (req, res) => {
     }
 
     if (req.query.search) {
-      const rx = { $regex: String(req.query.search).trim(), $options: 'i' };
+      const rx = { $regex: escapeRegex(String(req.query.search).trim()), $options: 'i' };
       // Search global products by name, brand, barcode, SKU
       const ProductModel = mongoose.model('Product');
       const matchedProducts = await ProductModel.find({
@@ -375,37 +377,56 @@ export const remove = async (req, res) => {
 };
 
 export const adjustStock = async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+  const { quantity: rawQuantity, reason, batch_code } = req.body || {};
+
+  if (
+    typeof rawQuantity === 'boolean' ||
+    rawQuantity === null ||
+    rawQuantity === undefined ||
+    rawQuantity === '' ||
+    !Number.isInteger(Number(rawQuantity)) ||
+    Number(rawQuantity) === 0
+  ) {
+    return res.status(400).json({ success: false, message: 'Số lượng điều chỉnh phải là số nguyên khác 0' });
+  }
+
+  const quantity = Number(rawQuantity);
+
+  if (!reason || !String(reason).trim()) {
+    return res.status(400).json({ success: false, message: 'Lý do điều chỉnh tồn kho là bắt buộc' });
+  }
+
+  let session = null;
+  try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+  } catch (err) {
+    if (session) {
+      try { session.endSession(); } catch {}
+    }
+    session = null;
+  }
+
+  const abortTx = async () => {
+    if (session) {
+      try { if (session.inTransaction()) await session.abortTransaction(); } catch {}
+      try { session.endSession(); } catch {}
+      session = null;
+    }
+  };
+
   try {
     const bp = await BranchProduct.findById(req.params.id).session(session);
     if (!bp) {
-      await session.abortTransaction();
-      session.endSession();
+      await abortTx();
       return res.status(404).json({ success: false, message: 'BranchProduct not found' });
-    }
-
-    const { quantity: rawQuantity, reason, batch_code } = req.body || {};
-    const quantity = Number(rawQuantity || 0);
-
-    if (quantity === 0) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(400).json({ success: false, message: 'Số lượng điều chỉnh phải khác 0' });
-    }
-
-    if (!reason || !reason.trim()) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(400).json({ success: false, message: 'Lý do điều chỉnh tồn kho là bắt buộc' });
     }
 
     const beforeStock = Number(bp.stock || 0);
     const nextStock = beforeStock + quantity;
 
     if (nextStock < 0) {
-      await session.abortTransaction();
-      session.endSession();
+      await abortTx();
       return res.status(400).json({ success: false, message: `Không đủ tồn kho để giảm. Tồn hiện tại: ${beforeStock}, Yêu cầu giảm: ${Math.abs(quantity)}` });
     }
 
@@ -526,8 +547,11 @@ export const adjustStock = async (req, res) => {
       console.error('[Audit] Failed to log stock adjustment:', auditErr.message);
     }
 
-    await session.commitTransaction();
-    session.endSession();
+    if (session) {
+      await session.commitTransaction();
+      session.endSession();
+      session = null;
+    }
 
     return res.json({
       success: true,
@@ -536,8 +560,7 @@ export const adjustStock = async (req, res) => {
       message: 'Điều chỉnh tồn kho thành công',
     });
   } catch (err) {
-    await session.abortTransaction();
-    session.endSession();
+    await abortTx();
     return res.status(500).json({ success: false, message: err.message });
   }
 };

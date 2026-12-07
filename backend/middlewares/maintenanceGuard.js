@@ -1,5 +1,11 @@
+import jwt from 'jsonwebtoken';
 import { AdminSetting } from '../models/Misc.js';
+import User from '../models/User.js';
 import { logActivity } from '../services/auditService.js';
+import { isUserAccountActive } from './auth.js';
+import { resolveUserRoleKey } from '../services/rbacService.js';
+
+const ADMIN_BYPASS_ROLES = new Set(['super_admin', 'admin', 'manager', 'staff']);
 
 if (!process.env.MAINTENANCE_BYPASS_TOKEN) {
   console.warn('[MaintenanceGuard] ⚠️ WARNING: MAINTENANCE_BYPASS_TOKEN environment variable is not defined. Emergency bypass functionality is disabled.');
@@ -37,9 +43,29 @@ export const maintenanceGuard = async (req, res, next) => {
   try {
     const enabled = await checkMaintenanceMode();
     if (enabled) {
-      // 1. Staff/Admin Bypass: role_id != 3 and role_key != 'customer'
-      const user = req.user;
-      const isStaffOrAdmin = user && !(Number(user.role_id) === 3 || user.role_key === 'customer');
+      // 1. Staff/Admin Bypass: populate req.user from Bearer JWT if not yet populated
+      let user = req.user;
+      if (!user) {
+        const header = req.headers.authorization;
+        if (header && header.startsWith('Bearer ') && process.env.JWT_SECRET) {
+          try {
+            const token = header.split(' ')[1];
+            const decoded = jwt.verify(token, process.env.JWT_SECRET);
+            if (decoded?.id) {
+              const found = await User.findById(decoded.id).select('-password_hash -refresh_token');
+              if (isUserAccountActive(found)) {
+                user = found;
+                req.user = found;
+                req.userId = found._id;
+              }
+            }
+          } catch {
+            // Invalid/expired token falls through to normal maintenance guard
+          }
+        }
+      }
+
+      const isStaffOrAdmin = user && isUserAccountActive(user) && ADMIN_BYPASS_ROLES.has(resolveUserRoleKey(user));
 
       if (isStaffOrAdmin) {
         return next();

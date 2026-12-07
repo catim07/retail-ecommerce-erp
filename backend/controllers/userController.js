@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import User from '../models/User.js';
 import { paginateMeta } from '../utils/helpers.js';
 import bcrypt from 'bcryptjs';
@@ -6,6 +7,24 @@ import { notifyPointsAdjusted } from '../services/userNotificationService.js';
 import { sendNotificationSettingsEmail } from '../services/emailService.js';
 import Role from '../models/Role.js';
 import { logActivity } from '../services/auditService.js';
+import { escapeRegex } from '../utils/regex.js';
+
+const SELF_UPDATE_ALLOWLIST = ['full_name', 'username', 'phone', 'avatar', 'dob', 'gender', 'address', 'bio'];
+const ADMIN_UPDATE_ALLOWLIST = [
+  'full_name',
+  'username',
+  'phone',
+  'avatar',
+  'dob',
+  'gender',
+  'address',
+  'bio',
+  'branch_id',
+  'status',
+  'is_active',
+];
+const FORBIDDEN_SECURITY_KEYS = new Set(['totp_secret', 'backup_codes', '__proto__', 'constructor', 'prototype']);
+const isSafeNestedKey = (key) => typeof key === 'string' && key.length > 0 && !key.includes('.') && !key.includes('$') && !FORBIDDEN_SECURITY_KEYS.has(key);
 
 const normalizeAndValidatePhone = (phone) => {
   const normalized = normalizeVietnamPhone(phone || '');
@@ -23,21 +42,26 @@ const generateSecurePassword = () => {
   const digits = '0123456789';
   const special = '!@#$%^&*';
   const allChars = lowercase + uppercase + digits + special;
-  
-  let password = '';
-  // Ensure at least one character from each set to satisfy complexity rules
-  password += lowercase[Math.floor(Math.random() * lowercase.length)];
-  password += uppercase[Math.floor(Math.random() * uppercase.length)];
-  password += digits[Math.floor(Math.random() * digits.length)];
-  password += special[Math.floor(Math.random() * special.length)];
-  
-  // Fill the rest up to 10 characters
-  for (let i = 0; i < 6; i++) {
-    password += allChars[Math.floor(Math.random() * allChars.length)];
+
+  const chars = [
+    lowercase[crypto.randomInt(0, lowercase.length)],
+    uppercase[crypto.randomInt(0, uppercase.length)],
+    digits[crypto.randomInt(0, digits.length)],
+    special[crypto.randomInt(0, special.length)],
+  ];
+
+  // Fill the rest up to 12 characters
+  for (let i = 0; i < 8; i++) {
+    chars.push(allChars[crypto.randomInt(0, allChars.length)]);
   }
-  
-  // Shuffle the password characters
-  return password.split('').sort(() => 0.5 - Math.random()).join('');
+
+  // Cryptographically secure Fisher-Yates shuffle
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = crypto.randomInt(0, i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+
+  return chars.join('');
 };
 
 export const me = async (req, res) => {
@@ -83,13 +107,14 @@ export const list = async (req, res) => {
     }
 
     if (search) {
+      const safeSearch = escapeRegex(search);
       filter.$or = [
-        { email: { $regex: search, $options: 'i' } },
-        { username: { $regex: search, $options: 'i' } },
-        { full_name: { $regex: search, $options: 'i' } },
-        { phone: { $regex: search, $options: 'i' } }
+        { email: { $regex: safeSearch, $options: 'i' } },
+        { username: { $regex: safeSearch, $options: 'i' } },
+        { full_name: { $regex: safeSearch, $options: 'i' } },
+        { phone: { $regex: safeSearch, $options: 'i' } }
       ];
-      if (search.match(/^[0-9a-fA-F]{24}$/)) {
+      if (String(search).match(/^[0-9a-fA-F]{24}$/)) {
         filter.$or.push({ _id: search });
       }
     }
@@ -123,10 +148,10 @@ export const update = async (req, res) => {
 
     const isSelf = String(req.params.id) === String(req.userId);
     const requestorIsSuperAdmin = req.user && (Number(req.user.role_id) === 1 || req.user.role_key === 'super_admin');
+    const isAdmin = req.user && [1, 2].includes(Number(req.user.role_id)) && req.user.role_key !== 'shipper';
     const targetIsStaff = targetUser.role_id !== 3;
 
     if (!isSelf) {
-      const isAdmin = req.user && [1, 2].includes(Number(req.user.role_id));
       if (!isAdmin) {
         return res.status(403).json({ success: false, message: 'Không thể cập nhật người dùng khác' });
       }
@@ -135,29 +160,34 @@ export const update = async (req, res) => {
       }
     }
 
-    const updates = { ...req.body };
+    const allowlist = (!isSelf && isAdmin) || (isAdmin && req.body.employee_info) ? ADMIN_UPDATE_ALLOWLIST : SELF_UPDATE_ALLOWLIST;
+    const updates = {};
+    for (const key of allowlist) {
+      if (req.body[key] !== undefined) {
+        updates[key] = req.body[key];
+      }
+    }
+
     if (updates.phone !== undefined) {
       updates.phone = normalizeAndValidatePhone(updates.phone);
     }
-    // Protect role_id / role_key from standard updates endpoint (must use updateRole)
-    delete updates.role_id;
-    delete updates.role_key;
-    delete updates.permissions;
-    delete updates.password_hash;
 
-    // Handle employee info explicitly
-    if (updates.employee_info) {
-      updates['employee_info.employee_code'] = updates.employee_info.employee_code;
-      updates['employee_info.department'] = updates.employee_info.department;
-      updates['employee_info.work_type'] = updates.employee_info.work_type;
-      updates['employee_info.notes'] = updates.employee_info.notes;
-      delete updates.employee_info;
+    // Handle employee info explicitly for admins only
+    if (isAdmin && req.body.employee_info && typeof req.body.employee_info === 'object') {
+      if (req.body.employee_info.employee_code !== undefined) updates['employee_info.employee_code'] = req.body.employee_info.employee_code;
+      if (req.body.employee_info.department !== undefined) updates['employee_info.department'] = req.body.employee_info.department;
+      if (req.body.employee_info.work_type !== undefined) updates['employee_info.work_type'] = req.body.employee_info.work_type;
+      if (req.body.employee_info.notes !== undefined) updates['employee_info.notes'] = req.body.employee_info.notes;
     }
 
-    const user = await User.findByIdAndUpdate(req.params.id, updates, { new: true });
+    if (Object.keys(updates).length === 0) {
+      return res.json({ success: true, data: targetUser.toPublic(), message: 'Không có trường hợp lệ để cập nhật' });
+    }
+
+    const user = await User.findByIdAndUpdate(req.params.id, { $set: updates }, { new: true });
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
     return res.json({ success: true, data: user.toPublic(), message: 'Cập nhật thành công' });
-  } catch (err) { return res.status(500).json({ success: false, message: err.message }); }
+  } catch (err) { return res.status(err.statusCode || 500).json({ success: false, message: err.message }); }
 };
 
 export const toggleStatus = async (req, res) => {
@@ -322,17 +352,25 @@ export const updateSettings = async (req, res) => {
     
     const setQuery = {};
     const changedPrefs = [];
-    if (req.body.preferences) {
-      for (const key in req.body.preferences) {
-        setQuery[`preferences.${key}`] = req.body.preferences[key];
-        changedPrefs.push({ key, value: req.body.preferences[key] });
+    if (req.body.preferences && typeof req.body.preferences === 'object') {
+      for (const [key, val] of Object.entries(req.body.preferences)) {
+        if (!isSafeNestedKey(key)) continue;
+        setQuery[`preferences.${key}`] = val;
+        changedPrefs.push({ key, value: val });
       }
     }
-    if (req.body.security) {
-      for (const key in req.body.security) setQuery[`security.${key}`] = req.body.security[key];
+    if (req.body.security && typeof req.body.security === 'object') {
+      for (const [key, val] of Object.entries(req.body.security)) {
+        if (!isSafeNestedKey(key)) continue;
+        if (key === 'totp_secret' || key === 'backup_codes') continue;
+        setQuery[`security.${key}`] = val;
+      }
     }
-    if (req.body.settings) {
-      for (const key in req.body.settings) setQuery[`settings.${key}`] = req.body.settings[key];
+    if (req.body.settings && typeof req.body.settings === 'object') {
+      for (const [key, val] of Object.entries(req.body.settings)) {
+        if (!isSafeNestedKey(key)) continue;
+        setQuery[`settings.${key}`] = val;
+      }
     }
     
     if (req.body.full_name) setQuery.full_name = req.body.full_name;

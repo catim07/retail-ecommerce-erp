@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import StockMovement from '../models/StockMovement.js';
+import { buildBranchIdQuery } from './importOrderController.js';
 
 const parseBranchId = (id) => {
   if (!id) return null;
@@ -11,12 +12,14 @@ const parseBranchId = (id) => {
 const buildQuery = (req) => {
   const q = {};
   if (req.query?.branch_id && req.query.branch_id !== 'ALL') {
-    const parsed = parseBranchId(req.query.branch_id);
-    if (parsed) q.branch_id = parsed;
+    const branchQuery = buildBranchIdQuery(req.query.branch_id);
+    if (branchQuery) q.branch_id = branchQuery;
   }
   if (req.query?.product_id) q.product_id = req.query.product_id;
   if (req.query?.branch_product_id) q.branch_product_id = req.query.branch_product_id;
-  if (req.query?.type) q.type = req.query.type;
+  if (req.query?.movement_type || req.query?.type) {
+    q.movement_type = req.query.movement_type || req.query.type;
+  }
   if (req.query?.reference_type) q.reference_type = req.query.reference_type;
   if (req.query?.from || req.query?.to) {
     q.created_at = {};
@@ -69,7 +72,7 @@ export const summary = async (req, res) => {
       { $match: query },
       {
         $group: {
-          _id: '$type',
+          _id: '$movement_type',
           totalQuantity: { $sum: '$quantity' },
           totalRecords: { $sum: 1 },
         },
