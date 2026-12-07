@@ -46,6 +46,22 @@ const isPositiveInteger = (value) =>
   Number(value) > 0;
 
 /**
+ * Sort batches in true FEFO/FIFO order:
+ * Dated batches (soonest exp_date first) ALWAYS precede batches without exp_date (null),
+ * then oldest received_date first.
+ */
+export function sortBatchesFEFO(batches = []) {
+  return [...batches].sort((a, b) => {
+    const aExp = a?.exp_date ? new Date(a.exp_date).getTime() : Number.POSITIVE_INFINITY;
+    const bExp = b?.exp_date ? new Date(b.exp_date).getTime() : Number.POSITIVE_INFINITY;
+    if (aExp !== bExp) return aExp - bExp;
+    const aRec = a?.received_date ? new Date(a.received_date).getTime() : 0;
+    const bRec = b?.received_date ? new Date(b.received_date).getTime() : 0;
+    return aRec - bRec;
+  });
+}
+
+/**
  * Deduct stock using FIFO — batches with the nearest exp_date are consumed first.
  * Only unexpired batches are eligible for deduction.
  *
@@ -69,15 +85,17 @@ export async function deductStockFIFO(branchProductId, qty, session = null) {
 
   const now = new Date();
 
-  // Get active, unexpired batches ordered by exp_date ASC (soonest first), then by received_date ASC
-  const batches = await InventoryBatch.find({
+  // Get active, unexpired batches — sort dated batches (soonest exp_date first) ahead of null-expiry batches (true FEFO/FIFO)
+  const rawBatches = await InventoryBatch.find({
     branch_product_id: normalizedId,
     quantity: { $gt: 0 },
     $or: [
       { exp_date: null },
       { exp_date: { $gt: now } }
     ]
-  }).sort({ exp_date: 1, received_date: 1 }).session(session);
+  }).sort({ received_date: 1 }).session(session);
+
+  const batches = sortBatchesFEFO(rawBatches);
 
   let remaining = numericQty;
   const consumed = [];
